@@ -24,14 +24,14 @@
     "prisma.config.ts"
   ],
   "scripts": {
-    "generate": "prisma generate",
-    "build": "prisma generate && tsup",
-    "typecheck": "prisma generate && tsc --noEmit -p tsconfig.json",
-    "lint": "prisma generate && eslint .",
+    "codegen": "prisma generate",
+    "build": "tsup",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint .",
     "migrate:dev": "tsx scripts/guard-local.ts && prisma migrate dev",
     "migrate:deploy": "prisma migrate deploy",
     "test:integration": "vitest run --config vitest.integration.config.ts",
-    "test": "prisma generate && vitest run",
+    "test": "vitest run",
     "seed:dev": "tsx scripts/guard-local.ts && tsx seed/seed-dev.ts"
   },
   "dependencies": {

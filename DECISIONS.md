@@ -31,9 +31,9 @@ only if every dependent package supports it; rejected majors are recorded below 
 | GraphQL | graphql | 16.14.2 | **17 rejected**: `@apollo/server` 5 peer is `^16.11` |
 | Backend | @nestjs/core, common, platform-express | 12.3.2 | NestJS 12 (newer than the 11 assumed at design time) |
 | Backend GraphQL | @nestjs/graphql / @nestjs/apollo / @apollo/server | 14.1.0 / 14.1.1 / 5.5.1 | Express 5 integration `@as-integrations/express5` |
-| WebSocket protocol | graphql-ws / ws | 6.4.1 / 8.22.0 | — |
+| WebSocket protocol | graphql-ws / ws | 6.4.1 / 8.23.1 | — |
 | Pub/Sub | ioredis | 6.0.0 | **`graphql-redis-subscriptions` not adopted**: last release 2024-12, so ADR-008's fallback (own `RedisPubSub`) applies |
-| ORM | prisma, @prisma/client, @prisma/adapter-pg | 7.10.1 | **8.0.0-rc rejected** (pre-release, even though npm `latest` points to it) |
+| ORM | prisma, @prisma/client, @prisma/adapter-pg | 7.10.1 | **8.0.0-rc rejected** (pre-release, even though npm `latest` points to it). `prisma generate` is `@pos/database`'s `codegen` task; its `effect` dependency is overridden to 3.22.6 (ADR-051) |
 | Database | PostgreSQL | 17 (local 17.11) | Same major as Neon production |
 | Cache / broker | Redis Open Source | 8 (local 8.10.3) | — |
 | Jobs | bullmq | 6.5.1 | `noeviction` Redis. **`@nestjs/bullmq` dropped** (ADR-040): its workers wait forever to connect and to close while Redis is down. 6.5.3 skipped: under 24 h old at install |
@@ -655,6 +655,27 @@ exposed, and keep it out of source control. Existing admin staff management rema
 - **Low stock per category (D-30, F-43):** `GET /v1/exports/low-stock` takes an optional `categoryId`, using the
   same reader, filter, columns, rate limit and audit as before; no new endpoint. The category card's Export menu
   offers it next to the product export.
+
+### ADR-051 Security overrides for pinned transitive dependencies; one Prisma generation per run (2026-12-03)
+
+- **Context:** CI's `audit` job failed on three new advisories: `cross-spawn` 7.0.6 (critical,
+  GHSA-ghv9-86vm-4v8m), `effect` 3.20.0 (high, GHSA-7589-6fvf-x4pw) and `ws` 8.22.0 (high, GHSA-37g9-w4hg-h9qr).
+  `@prisma/config` 7.10.1 (the latest Prisma) pins `effect` 3.20.0, and `@nestjs/graphql` 14.1.0 pins `ws` 8.22.0,
+  so a lockfile refresh alone cannot fix them.
+- **Decision:** `overrides` in `pnpm-workspace.yaml` whose selectors match only the vulnerable range:
+  `cross-spawn` → 7.1.2, `effect` → 3.22.6, `ws` → 8.23.1 (same majors). The API's and `tools/perf`'s own `ws` pins
+  move to 8.23.1 too. Each entry is removed once its parents depend on the fixed version, for example when
+  Prisma ships a release without `effect` 3.20.0. Upgrading `@nestjs/graphql` instead was not chosen: it would
+  move the GraphQL server stack for an advisory a patch-level override closes.
+- **Prisma generation:** `prisma generate` used to run at the start of `@pos/database`'s `build`, `lint`,
+  `typecheck` and `test` scripts. In one `turbo run lint`, `@pos/database#build` (needed by the API's lint) and
+  `@pos/database#lint` ran in parallel, and two generators writing `src/generated/prisma` at once fail now and
+  then with `ENOTEMPTY` (reproduced locally; CI run 14's `quality` job failed in that package's lint). It is now
+  the package's `codegen` script, which turbo already runs once before that package's `build`, `lint`,
+  `typecheck` and `test` (its outputs, `src/generated/**`, were already declared). Run the package's scripts
+  through turbo (`pnpm lint`, `pnpm test`, …), or `pnpm --filter @pos/database codegen` first.
+- **Still open:** the moderate advisories (below the CI gate) are ADR-040's `uuid` and `minimatch`, and seven
+  for Next.js 16.4.3 (every version up to 16.4.4 is affected). Upgrading Next.js is a separate owner decision.
 
 ## 3. Unresolved decisions (owner input needed; defaults apply until answered)
 
