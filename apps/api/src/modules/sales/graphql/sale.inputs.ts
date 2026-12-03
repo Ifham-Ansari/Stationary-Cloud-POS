@@ -96,6 +96,9 @@ export class CreateSaleInput {
   @Field(() => ID, { nullable: true, description: 'Required for UDHAAR (D-15).' })
   customerId?: string | null;
 
+  @Field(() => String, { nullable: true, description: 'Printed on the receipt (F-44).' })
+  clientName?: string | null;
+
   @Field(() => MoneyScalar, {
     description: 'The total the cashier saw (PRICE_CHANGED if different).',
   })

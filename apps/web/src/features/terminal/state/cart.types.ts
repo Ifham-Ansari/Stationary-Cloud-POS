@@ -37,6 +37,8 @@ export interface CartState {
   paymentMethod: PaymentMethod;
   /** The Udhaar customer (D-15); the name is only for display. */
   customer: { id: string; name: string } | null;
+  /** The client's name as typed, printed on the receipt if not blank (F-44). */
+  clientName: string;
 }
 
 export type CartAction =
@@ -55,6 +57,7 @@ export type CartAction =
   | { type: 'setBillGst'; billGst: CartState['billGst'] }
   | { type: 'setPaymentMethod'; paymentMethod: PaymentMethod }
   | { type: 'setCustomer'; customer: CartState['customer'] }
+  | { type: 'setClientName'; clientName: string }
   | { type: 'clear' };
 
 export const EMPTY_CART: CartState = {
@@ -64,4 +67,5 @@ export const EMPTY_CART: CartState = {
   billGst: { applied: false, rate: null },
   paymentMethod: 'CASH',
   customer: null,
+  clientName: '',
 };

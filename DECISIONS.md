@@ -639,6 +639,23 @@ exposed, and keep it out of source control. Existing admin staff management rema
   on restart, which is acceptable because Redis never holds a record (rule 5). Local development should use
   the WSL Redis, not production's. The choice is the owner's (DEPLOYMENT.md §5).
 
+### ADR-050 The client's name is stored on the bill; a category's low-stock export reuses the endpoint (2026-12-03)
+- **Decision (D-31, F-44):** the optional client name typed at payment is a column of the bill,
+  `orders.client_name varchar(120)` (NULL when none), sent as `CreateSaleInput.clientName` and returned as
+  `Receipt.clientName`. It is allowed for every payment method; an Udhaar bill prints the khata customer and the
+  client name, each on its own row.
+- **Why not print-only:** receipts are built from the stored bill (SYSTEM_DESIGN.md §3.5). A name kept only in
+  the browser would be missing from reprints, from a sale confirmed after a lost response (§3.4) and from the
+  khata's "Regenerate bill" (F-40).
+- **Retry safety:** a blank name is left out of the parsed input, so the request hash of a bill without one is
+  the same as before the field existed (ADR-015). A sale sent before the deploy and retried after it still
+  replays instead of failing with `IDEMPOTENCY_KEY_REUSED`.
+- **Transfer and privacy (rules 9, 10):** only the receipt reads the column (`DETAIL_SELECT`); order lists,
+  events, logs and AI facts never do. No index: nothing searches by it.
+- **Low stock per category (D-30, F-43):** `GET /v1/exports/low-stock` takes an optional `categoryId`, using the
+  same reader, filter, columns, rate limit and audit as before; no new endpoint. The category card's Export menu
+  offers it next to the product export.
+
 ## 3. Unresolved decisions (owner input needed; defaults apply until answered)
 
 | ID | Decision | Proposed default | Affects |

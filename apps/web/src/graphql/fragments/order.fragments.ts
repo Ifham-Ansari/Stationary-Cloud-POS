@@ -73,6 +73,7 @@ export const ReceiptFieldsFragment = graphql(`
     exchangeReturnPolicy
     cashierName
     customerName
+    clientName
     customerBalance
     paymentMethod
     lines {

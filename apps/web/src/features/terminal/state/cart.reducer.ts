@@ -20,6 +20,14 @@ function addTo(lines: CartLine[], line: CartLine): CartLine[] {
   return lines.length >= MAX_LINES_PER_SALE ? lines : [...lines, line];
 }
 
+/** Sets a (product, unit) line's quantity, clamped; zero removes the line. */
+function withQuantity(lines: CartLine[], productId: string, unit: string, quantity: number) {
+  const clamped = clamp(quantity);
+  return clamped === 0
+    ? lines.filter((line) => !same(line, productId, unit))
+    : lines.map((line) => (same(line, productId, unit) ? { ...line, quantity: clamped } : line));
+}
+
 /** The cart (SYSTEM_DESIGN.md §3.1): at most 100 lines (Q34), 1–10,000 per line. */
 export function cartReducer(state: CartState, action: CartAction): CartState {
   switch (action.type) {
@@ -37,18 +45,11 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
           quantity: clamp(action.quantity),
         }),
       };
-    case 'setQuantity': {
-      const quantity = clamp(action.quantity);
+    case 'setQuantity':
       return {
         ...state,
-        lines:
-          quantity === 0
-            ? state.lines.filter((line) => !same(line, action.productId, action.unit))
-            : state.lines.map((line) =>
-                same(line, action.productId, action.unit) ? { ...line, quantity } : line,
-              ),
+        lines: withQuantity(state.lines, action.productId, action.unit, action.quantity),
       };
-    }
     case 'addCustom':
       return { ...state, customLines: [...state.customLines, action.line] };
     case 'updateCustom':
@@ -97,6 +98,8 @@ export function cartReducer(state: CartState, action: CartAction): CartState {
       };
     case 'setCustomer':
       return { ...state, customer: action.customer };
+    case 'setClientName':
+      return { ...state, clientName: action.clientName };
     case 'clear':
       return EMPTY_CART;
   }

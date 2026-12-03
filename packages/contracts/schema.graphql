@@ -212,6 +212,9 @@ input CreateProductInput {
 input CreateSaleInput {
   billGst: BillGstInput!
 
+  """Printed on the receipt (F-44)."""
+  clientName: String
+
   """Optional custom lines not in the catalogue."""
   customLines: [CustomSaleLineInput!]
 
@@ -984,6 +987,9 @@ type Receipt {
   billNumber: String!
   businessDate: BusinessDate!
   cashierName: String!
+
+  """The client's name typed at the till (F-44)."""
+  clientName: String
   createdAt: DateTime!
 
   """Udhaar: khata balance after this bill."""

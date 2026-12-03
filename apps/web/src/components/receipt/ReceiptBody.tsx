@@ -42,9 +42,9 @@ function ShopSection({ receipt }: { receipt: Receipt }) {
   );
 }
 
-function DetailRow({ label, value }: { label: string; value: string }) {
+function DetailRow({ label, value, wrap }: { label: string; value: string; wrap?: boolean }) {
   return (
-    <div className="receipt-row">
+    <div className={wrap === true ? 'receipt-row receipt-row-wrap' : 'receipt-row'}>
       <span>{label}</span>
       <span>{value}</span>
     </div>
@@ -77,6 +77,21 @@ function ReceiptBarcode({ value }: { value: string }) {
   );
 }
 
+/** Bill number, time, cashier, and who the bill is for: khata customer, typed name (F-44). */
+function BillDetails({ receipt, when }: { receipt: Receipt; when: string }) {
+  return (
+    <>
+      <DetailRow label="Invoice No." value={receipt.billNumber} />
+      <DetailRow label="Date & Time" value={when} />
+      <DetailRow label="Cashier" value={receipt.cashierName} />
+      {receipt.customerName !== null && <DetailRow label="Customer" value={receipt.customerName} />}
+      {receipt.clientName !== null && (
+        <DetailRow label="Customer" value={receipt.clientName} wrap />
+      )}
+    </>
+  );
+}
+
 /** Image-matched 80mm receipt layout using server-calculated amounts only. */
 export function ReceiptBody({ receipt }: { receipt: Receipt }) {
   const when = formatDateTime(new Date(receipt.createdAt), DEFAULT_BUSINESS_TIMEZONE);
@@ -87,10 +102,7 @@ export function ReceiptBody({ receipt }: { receipt: Receipt }) {
       <hr />
       <ShopSection receipt={receipt} />
       <hr />
-      <DetailRow label="Invoice No." value={receipt.billNumber} />
-      <DetailRow label="Date & Time" value={when} />
-      <DetailRow label="Cashier" value={receipt.cashierName} />
-      {receipt.customerName !== null && <DetailRow label="Customer" value={receipt.customerName} />}
+      <BillDetails receipt={receipt} when={when} />
       <hr />
       <table className="receipt-table" aria-label="Bill items">
         <thead>

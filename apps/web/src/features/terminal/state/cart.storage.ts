@@ -84,6 +84,7 @@ export function restoreCart(value: unknown): CartState {
       paymentMethod === 'UDHAAR' && customer !== null && text(customer['id']) !== ''
         ? { id: text(customer['id']), name: text(customer['name']) }
         : null,
+    clientName: text(value['clientName']),
   };
 }
 

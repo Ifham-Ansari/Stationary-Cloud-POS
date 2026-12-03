@@ -12,6 +12,8 @@ export const MAX_LINES_PER_SALE = 100;
 export const MAX_IDS_PER_LOOKUP = 50;
 
 export const MAX_QUANTITY_PER_LINE = 10_000;
+/** The client's name typed at the till (F-44), as `orders.client_name` stores it. */
+export const CLIENT_NAME_MAX_CHARS = 120;
 export const MAX_STOCK_CHANGE_PIECES = 1_000_000;
 export const MAX_PIECES_PER_BOX = 10_000;
 

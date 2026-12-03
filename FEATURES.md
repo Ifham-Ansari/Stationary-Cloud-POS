@@ -65,6 +65,8 @@ These override the screenshots wherever they differ. **D** = decided by the owne
 | D-27 | Item discount | **New (owner, 2026-11-08):** besides the overall bill discount, which stays as it was, each item on a bill may have its own discount. Details in Q39 |
 | D-28 | Delete | **New (owner, 2026-11-08), "safe delete":** Delete removes the row from the database, but only when no bill or khata entry depends on it; otherwise it is refused and Archive (Disable for staff) remains. Admins only. Bills and khata entries are still never deleted (D-12) |
 | D-29 | Import and categories | **New (owner, 2026-11-08):** an import creates the categories its file names, first, then files each product under its category. This replaces "imports never create categories" in Q37 |
+| D-30 | Low stock per category | **New (owner, 2026-12-03):** each category's Export menu also exports only that category's low-stock products, as CSV or PDF (the low-stock formats). The whole low-stock export stays as it was |
+| D-31 | Client name on the bill | **New (owner, 2026-12-03):** at payment the cashier may type the client's name (optional, any payment method). When typed, it is printed on the receipt, labelled **Customer**, and on every reprint of that bill. A blank name prints nothing |
 
 **Assumptions derived from the decisions (confirm at review)**
 
@@ -186,7 +188,7 @@ relevance, pagination and backend entities. "Real-time" and "pagination" entries
 |---|---|
 | Purpose | Group products; drive terminal category chips |
 | Roles | Admin (manage); cashier sees chips only |
-| Grid (C) | Card per category: name, product count, View Products, export products as CSV/XLSX/PDF, + Add Product, Edit, Delete. About 22 categories exist (`#38`) |
+| Grid (C) | Card per category: name, product count, View Products, export products as CSV/XLSX/PDF or only its low-stock products as CSV/PDF (D-30), + Add Product, Edit, Delete. About 22 categories exist (`#38`) |
 | Form (C) | Name · Icon (emoji, optional) · Description (optional) |
 | Detail (C) `#12` | Count header, + Add Product, table (adds an Expiry column; action "Manage"), per-page selector (20 shown), "Showing 1–1 of 1 products", prev/next |
 | Pagination | The grid is small; the detail table needs the 50-cap contract |
@@ -199,7 +201,7 @@ relevance, pagination and backend entities. "Real-time" and "pagination" entries
 |---|---|
 | Purpose | List products at or below their threshold |
 | Columns (C) | Barcode, Product Name, Current Stock, Alert Threshold, Status ("Out of Stock" / "Low Stock") |
-| Actions (C) | Refresh (manual), CSV, PDF |
+| Actions (C) | Refresh (manual), CSV, PDF. One category's low-stock list is exported from its card on the Categories page (D-30) |
 | Rule (C, from data) | Low stock when stock **≤** threshold (5 of 5 and 1 of 1 are flagged). Out of stock at 0. The add form says "falls below", which does not match |
 | Badge (C) | Sidebar count (314) on every admin page |
 | Real-time | Badge and list should update on stock events, not by refresh or polling |
@@ -239,7 +241,7 @@ relevance, pagination and backend entities. "Real-time" and "pagination" entries
 | Payment (C) `#43`, `#44`, `#T` | Order summary · Subtotal · Product Tax · Bill GST (if applied) · TOTAL · Discount: No Discount / Flat (Rs) / Percentage (%) · Bill GST checkbox with editable rate (default 18) · Methods: Cash, Card, Easypaisa, Jazzcash, Bank Transfer, Udhaar (Credit) · Grand Total · "Process Payment · Rs X" |
 | Worked example (C) | Subtotal 240.00, product tax 0.00, Bill GST 18% = 43.20, total 283.20 |
 | Not captured | Receipt printing, success state, Udhaar customer selection, box vs piece selling, insufficient-stock handling |
-| Decided | 80 mm receipt (D-13) · Piece/Box choice with own box price (D-17) · no sale at 0 or below, warn-then-allow above stock (D-16) · Udhaar = full credit to a picked or quick-added customer (D-15) · offline banner, no offline billing (D-05) |
+| Decided | 80 mm receipt (D-13) · optional client name, printed on the receipt (D-31) · Piece/Box choice with own box price (D-17) · no sale at 0 or below, warn-then-allow above stock (D-16) · Udhaar = full credit to a picked or quick-added customer (D-15) · offline banner, no offline billing (D-05) |
 | Real-time | Stock shown on tiles; price and catalogue changes |
 | Pagination | The product grid must be server-searched and paged (50 max), never the full catalogue |
 | Entities | Product, Order, OrderLine, Payment, CustomerLedger |
@@ -392,6 +394,8 @@ Status for every row: **Not started**.
 | F-40 | **New:** regenerate a customer's bill from their khata | Owner, 2026-11-08 | Must |
 | F-41 | **New:** Delete on the products, low stock, customers, vendors and staff pages (categories already had it) | D-28 | Must |
 | F-42 | **New:** imports create missing categories; exports carry each product's category | D-29 | Must |
+| F-43 | **New:** export one category's low-stock products (CSV, PDF) from its card | D-30 | Must |
+| F-44 | **New:** optional client name at payment, printed on the receipt and reprints | D-31 | Must |
 
 ---
 
@@ -506,4 +510,6 @@ results, compliance audit, limitations). Infrastructure phases 1–6 are tracked
 | F-40 | Regenerate a customer's bill | F-23, F-25 | Owner update | COMPLETE | [F-40](docs/progress/F-40.md) |
 | F-41 | Delete (safe delete) | F-08, F-25, F-26, F-31 | Owner update | COMPLETE | [F-41](docs/progress/F-41.md) |
 | F-42 | Imports create categories | F-11, F-12 | Owner update | COMPLETE | [F-42](docs/progress/F-42.md) |
+| F-43 | Low-stock export per category | F-12, F-13 | Owner update | COMPLETE | [F-43](docs/progress/F-43.md) |
+| F-44 | Client name on the bill | F-22, F-23 | Owner update | COMPLETE | [F-44](docs/progress/F-44.md) |
 | F-14, F-17, F-24, F-27 | Replaced or dropped (D-23, D-12, D-03) | — | — | Not applicable | — |

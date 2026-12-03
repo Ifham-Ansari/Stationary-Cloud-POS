@@ -98,8 +98,12 @@ export const productExportQuerySchema = z.object({
 });
 export type ProductExportQuery = z.output<typeof productExportQuerySchema>;
 
-/** `GET /v1/exports/low-stock?format=csv|pdf`. */
-export const lowStockExportQuerySchema = z.object({ format: z.enum(['csv', 'pdf']) });
+/** `GET /v1/exports/low-stock?format=csv|pdf&categoryId=`: one category's, or the whole list. */
+export const lowStockExportQuerySchema = z.object({
+  format: z.enum(['csv', 'pdf']),
+  categoryId: idSchema.optional(),
+});
+export type LowStockExportQuery = z.output<typeof lowStockExportQuerySchema>;
 
 /** `importJobRows(jobId, status, first, after)`. */
 export const importJobRowsArgsSchema = pageArgsSchema.extend({

@@ -3,6 +3,7 @@ import { Controller, Get, Query, Res } from '@nestjs/common';
 import {
   lowStockExportQuerySchema,
   productExportQuerySchema,
+  type LowStockExportQuery,
   type ProductExportQuery,
 } from '@pos/validation';
 
@@ -21,8 +22,9 @@ import type { Principal } from '../../../common/auth/principal';
 import type { Response } from 'express';
 
 /**
- * File exports (F-11, F-13; API.md §9): explicit, rate-limited (`export`, 20/hour), audited
- * downloads, read in keyset batches of 500 and streamed, so memory stays flat at any size.
+ * File exports (F-11, F-13, F-43; API.md §9): explicit, rate-limited (`export`, 20/hour), audited
+ * downloads, read in keyset batches of 500 and streamed, so memory stays flat at any size. Both lists
+ * can be narrowed to one category.
  */
 @Controller('v1/exports')
 export class ExportsController {
@@ -55,15 +57,19 @@ export class ExportsController {
   @Get('low-stock')
   @RequirePermission('catalog:export')
   async lowStock(
-    @Query(new ZodValidationPipe(lowStockExportQuerySchema)) query: { format: 'csv' | 'pdf' },
+    @Query(new ZodValidationPipe(lowStockExportQuerySchema)) query: LowStockExportQuery,
     @CurrentViewer() viewer: Principal,
     @Res() res: Response,
   ): Promise<void> {
     await this.start(viewer, 'low-stock', query.format);
+    const batches = this.reader.batches({
+      ...(query.categoryId === undefined ? {} : { categoryId: query.categoryId }),
+      lowStockOnly: true,
+    });
     await sendSheet(res, query.format, `low-stock-${this.clock.businessDate()}`, {
       title: 'Low stock',
       columns: LOW_STOCK_COLUMNS,
-      batches: this.reader.batches({ lowStockOnly: true }),
+      batches,
     });
   }
 

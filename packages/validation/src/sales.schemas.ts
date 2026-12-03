@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import {
+  CLIENT_NAME_MAX_CHARS,
   DISCOUNT_TYPES,
   MAX_LINES_PER_SALE,
   MAX_QUANTITY_PER_LINE,
@@ -79,6 +80,10 @@ export const createSaleInputSchema = z
     billGst: billGstInputSchema,
     paymentMethod: z.enum(PAYMENT_METHODS, { error: 'Choose a payment method' }),
     customerId: idSchema.nullish().transform((value) => value ?? null),
+    /** Printed on the receipt (F-44). Blank is left out, so such a bill hashes as before (ADR-015). */
+    clientName: optionalText(CLIENT_NAME_MAX_CHARS, 'Client name').transform(
+      (value) => value ?? undefined,
+    ),
     expectedTotal: moneySchema,
   })
   .refine((input) => input.lines.length + (input.customLines?.length ?? 0) > 0, {

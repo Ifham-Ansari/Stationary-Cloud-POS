@@ -222,10 +222,11 @@ Rules:
 `ReceiptPrint` renders `ReceiptBody` into a print-only portal styled by `styles/print-receipt*.css`
 (`@page { size: 80mm auto; margin: 0 }`, 72 mm content width). It awaits `document.fonts.ready`, then calls
 `window.print()`. Counter PCs use Chrome `--kiosk-printing` for silent printing (DEPLOYMENT.md §9).
-Receipt content (Q6b default): shop name, address, phone, bill number, date and time, cashier, lines
-(name, qty × unit price, line total, any item discount), subtotal, item discount, discount, product tax, Bill
-GST with rate, total, payment method, and for Udhaar the customer name and the balance after this bill, then
-the footer. Reprint: `orderReceipt(orderId)` from Order History, or "Regenerate bill" on a credit-sale row of
+Receipt content (Q6b default): shop name, address, phone, bill number, date and time, cashier, the khata
+customer (Udhaar) and the client name typed at payment (F-44, D-31), each only if present, lines (name,
+qty × unit price, line total, any item discount), subtotal, item discount, discount, product tax, Bill GST with
+rate, total, payment method, and for Udhaar the balance after this bill, then the footer. The client name is
+stored on the bill (`orders.client_name`), wraps within the 80 mm width, and is never put in events. Reprint: `orderReceipt(orderId)` from Order History, or "Regenerate bill" on a credit-sale row of
 the customer's khata (F-40). Both rebuild the bill from what was stored, so later price changes do not alter it.
 
 ### 3.6 Refunds

@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { CategoryCard } from './CategoryCard';
 
@@ -15,24 +15,56 @@ const category: CategoryFieldsFragment = {
   productCount: 2,
 };
 
+const actionsWith = (onExport: CategoryCardActions['onExport']): CategoryCardActions => ({
+  exporting: false,
+  onAddProduct: vi.fn(),
+  onEdit: vi.fn(),
+  onDelete: vi.fn(),
+  onExport,
+});
+
+function openExportMenu(): void {
+  fireEvent.pointerDown(screen.getByRole('button', { name: 'Export Notebooks' }), {
+    button: 0,
+    ctrlKey: false,
+  });
+}
+
 describe('CategoryCard exports', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
   it('exports only the selected category in the chosen format', () => {
     const onExport = vi.fn();
-    const actions: CategoryCardActions = {
-      exporting: false,
-      onAddProduct: vi.fn(),
-      onEdit: vi.fn(),
-      onDelete: vi.fn(),
-      onExport,
-    };
-    render(<CategoryCard category={category} actions={actions} />);
+    render(<CategoryCard category={category} actions={actionsWith(onExport)} />);
 
-    fireEvent.pointerDown(screen.getByRole('button', { name: 'Export Notebooks' }), {
-      button: 0,
-      ctrlKey: false,
-    });
+    openExportMenu();
     fireEvent.click(screen.getByText('CSV'));
 
-    expect(onExport).toHaveBeenCalledWith(category, 'csv');
+    expect(onExport).toHaveBeenCalledWith(
+      category,
+      expect.objectContaining({ list: 'products', format: 'csv' }),
+    );
+  });
+
+  it("exports only the category's low-stock products (F-43)", () => {
+    const onExport = vi.fn();
+    render(<CategoryCard category={category} actions={actionsWith(onExport)} />);
+
+    openExportMenu();
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      'CSV',
+      'Excel (.xlsx)',
+      'PDF',
+      'Low stock CSV',
+      'Low stock PDF',
+    ]);
+    fireEvent.click(screen.getByText('Low stock PDF'));
+
+    expect(onExport).toHaveBeenCalledWith(
+      category,
+      expect.objectContaining({ list: 'low-stock', format: 'pdf' }),
+    );
   });
 });

@@ -302,6 +302,7 @@ Purpose: an immutable bill header with a financial snapshot (F-15, F-19–F-22).
 | cashier_id | uuid | yes | FK users; NULL for migrated rows (A-07) |
 | cashier_name | varchar(120) | no | snapshot |
 | customer_id | uuid | yes | FK customers; required for `UDHAAR` |
+| client_name | varchar(120) | yes | the client's name typed at payment, printed on the receipt (F-44, D-31); any method; NULL when none was typed and on bills before 2026-12-03. Read only for receipts, never by order lists, events or AI |
 | payment_method | payment_method | no | one method per bill (BR-09) |
 | discount_type | discount_type | no | |
 | discount_value | numeric(12,2) | no | flat amount, or percent (≤ 100) |
@@ -322,7 +323,8 @@ Checks: `total = subtotal - discount_total + product_tax_total + bill_gst_amount
 `refunded_total BETWEEN 0 AND total`; `payment_method <> 'UDHAAR' OR customer_id IS NOT NULL`;
 `bill_gst_rate IS NOT NULL OR bill_gst_amount = 0`; `discount_type <> 'NONE' OR (discount_value = 0 AND discount_total = item_discount_total)`;
 `item_discount_total BETWEEN 0 AND discount_total`;
-`discount_type <> 'PERCENT' OR discount_value <= 100`.
+`discount_type <> 'PERCENT' OR discount_value <= 100`;
+`client_name IS NULL OR char_length(btrim(client_name)) BETWEEN 1 AND 120` (`orders_client_name_ck`).
 Indexes: `orders_created_idx (created_at DESC, id DESC)`; `orders_status_created_idx (status, created_at DESC, id DESC)`;
 `orders_business_date_idx (business_date)`.
 

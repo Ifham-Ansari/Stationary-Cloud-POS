@@ -3,7 +3,10 @@ import { expect, test } from '@playwright/test';
 import { cartLine, openPayment, printCount, useSharedPages } from '../fixtures/billing.fixture.js';
 import { seedProduct } from '../fixtures/catalog.fixture.js';
 
-/** The terminal's list view (F-38), item discounts (F-39) and bills from the khata (F-40). */
+/**
+ * The terminal's list view (F-38), item discounts (F-39), bills from the khata (F-40) and the client name
+ * on the receipt (F-44), on one shared page per role.
+ */
 test.describe.configure({ mode: 'serial' });
 
 const pages = useSharedPages();
@@ -82,6 +85,30 @@ test('a discount on one item, with the overall one on what is left (E2E-16, FIN-
   const done = counter.getByRole('dialog', { name: 'Sale complete' });
   await expect(done).toContainText('Rs 1,260.00');
   await done.getByRole('button', { name: 'New sale' }).click();
+});
+
+test('a customer name typed at payment is on the receipt and its reprint (E2E-21, F-44)', async () => {
+  const { admin, counter } = pages;
+  await seedProduct(admin, { name: 'Named Sharpener', salePrice: '40.00' });
+  await counter.getByLabel('Search by name or scan barcode').fill('Named Sharpener');
+  await counter.getByRole('button', { name: 'Add Named Sharpener', exact: true }).click();
+
+  const payment = await openPayment(counter);
+  await payment.getByLabel('Customer name (optional)').fill('  Buyer A ');
+  await payment.getByRole('button', { name: /^Process Payment/ }).click();
+  const done = counter.getByRole('dialog', { name: 'Sale complete' });
+  await expect(done).toContainText(/ORD-\d{8}-\d{3}/);
+  const bill = /ORD-\d{8}-\d{3}/.exec((await done.textContent()) ?? '')?.[0] ?? '';
+  await expect(counter.locator(`[data-receipt="${bill}"]`)).toContainText('CustomerBuyer A');
+  await done.getByRole('button', { name: 'New sale' }).click();
+
+  const printsBefore = await printCount(admin);
+  await admin.getByRole('link', { name: 'Orders' }).first().click();
+  await admin.getByLabel('Search by order number').fill(bill);
+  await admin.getByRole('button', { name: 'Search' }).click();
+  await admin.getByRole('button', { name: `Reprint ${bill}` }).click();
+  await expect.poll(() => printCount(admin)).toBe(printsBefore + 1);
+  await expect(admin.locator(`[data-receipt="${bill}"]`)).toContainText('CustomerBuyer A');
 });
 
 test('a cashier regenerates a customer bill from the khata (E2E-17, F-40)', async () => {

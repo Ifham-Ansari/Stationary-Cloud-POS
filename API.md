@@ -404,7 +404,7 @@ send `X-POS-CSRF: 1` (forces a preflight).
 | `GET /v1/imports/products/template.xlsx` | catalog:import | Template with headers and one example row |
 | `GET /v1/imports/:jobId/errors.csv` | catalog:import | Failed rows with messages (streamed) |
 | `GET /v1/exports/products?format=csv\|xlsx\|pdf&categoryId=&includeArchived=` | catalog:export | Streamed file, read in keyset batches of 500; its Category column names each product's category |
-| `GET /v1/exports/low-stock?format=csv\|pdf` | catalog:export | Streamed file |
+| `GET /v1/exports/low-stock?format=csv\|pdf&categoryId=` | catalog:export | Streamed file, stock order; `categoryId` narrows it to that category's low-stock products (F-43, D-30) |
 | `GET /health/live` | public | `200` if the process runs; touches **neither** DB nor Redis |
 | `GET /health/ready` | public | `200` if Postgres answers `SELECT 1`; reports Redis as `degraded` but stays `200` (SYSTEM_DESIGN.md §6.5) |
 | `GET /metrics` | `Authorization: Bearer $METRICS_TOKEN` | Prometheus text format |
@@ -421,7 +421,7 @@ whole tables, and they do so in bounded batches.
 | Field | Rule |
 |---|---|
 | Search text | Trimmed, 1–60 chars; name search needs ≥ 2 chars; barcode exact match any length |
-| Names | 1–200 (products), 1–120 (customers, vendors, staff), 1–80 (categories) |
+| Names | 1–200 (products), 1–120 (customers, vendors, staff), 1–80 (categories); the client name on a bill is optional, ≤ 120 (`CLIENT_NAME_MAX_CHARS`, F-44) |
 | Notes, descriptions | ≤ 300 |
 | Money input | `0.00`–`9999999999.99`; ledger entry amounts must be > 0 |
 | Quantity | Integer 1–10,000 per sale line; restock/adjust 1–1,000,000 pieces |
@@ -440,6 +440,7 @@ input CreateSaleInput {
   billGst: BillGstInput!          # { applied: Boolean!, rate: Percent }  (default rate from settings)
   paymentMethod: PaymentMethod!
   customerId: ID                  # required when paymentMethod = UDHAAR (D-15)
+  clientName: String              # optional, any method, ≤ 120; printed on the receipt (F-44, D-31)
   expectedTotal: Money!           # preview total shown to the cashier
 }
 input SaleLineInput {
@@ -451,7 +452,7 @@ input SaleLineInput {
 
 type CreateSalePayload {
   order: Order!
-  receipt: Receipt!               # everything needed to print, no extra request
+  receipt: Receipt!               # everything needed to print, no extra request; clientName included
   stockWarnings: [StockWarning!]! # products that went below zero (D-16)
   replayed: Boolean!              # true when the idempotency key matched an existing sale
 }
@@ -478,6 +479,10 @@ Variables for the screenshot example (`#44`):
   "discount": { "type": "NONE" }, "billGst": { "applied": true, "rate": "18.00" },
   "paymentMethod": "CASH", "expectedTotal": "283.20" } }
 ```
+
+`clientName` is trimmed; blank or absent means none, and is left out of the request hash, so a bill without
+a name hashes exactly as before the field existed (ADR-015, ADR-050). The name is stored on the bill
+(`orders.client_name`), so `orderReceipt` reprints it too. It is never in an event, a log or an AI prompt.
 
 ### 10.3 Out of scope (not in FEATURES.md)
 

@@ -25,6 +25,18 @@ describe('sale inputs (API.md §10.2)', () => {
     expect(createSaleInputSchema.parse(sale())).toMatchObject({ customerId: null });
   });
 
+  it('trims an optional client name and leaves a blank one out (F-44)', () => {
+    expect(createSaleInputSchema.parse(sale({ clientName: '  Client A ' })).clientName).toBe(
+      'Client A',
+    );
+    for (const blank of [undefined, null, '', '   ']) {
+      expect(createSaleInputSchema.parse(sale({ clientName: blank })).clientName).toBeUndefined();
+    }
+    expect(createSaleInputSchema.safeParse(sale({ clientName: 'x'.repeat(121) })).success).toBe(
+      false,
+    );
+  });
+
   it('takes a discount per line, with the value its type needs (D-27)', () => {
     const line = (discount: unknown) => [{ productId: P1, unit: 'PIECE', quantity: 1, discount }];
     const ok = (discount: unknown) =>

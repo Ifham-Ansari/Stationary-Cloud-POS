@@ -58,6 +58,35 @@ describe('product and low-stock exports (F-11, F-13, API.md §9)', () => {
     );
   });
 
+  it('narrows the low-stock export to one category (F-43)', async () => {
+    const pens = await catalog.createCategory(t.h.url, t.admin, 'Pens');
+    const paper = await catalog.createCategory(t.h.url, t.admin, 'Paper');
+    const product = (barcode: string, categoryId: string, initialStockPieces: number) =>
+      catalog.createProduct(t.h.url, t.admin, {
+        name: `Item ${barcode}`,
+        barcode,
+        categoryId,
+        initialStockPieces,
+      });
+    await product('LOW-PEN', pens.id, 2);
+    await product('OK-PEN', pens.id, 50);
+    await product('LOW-PAPER', paper.id, 1);
+
+    const path = `/v1/exports/low-stock?format=csv&categoryId=${pens.id}`;
+    const file = await download(t.h.url, t.admin, path);
+    expect(file.status).toBe(200);
+    const rows = text(file.bytes).slice(1);
+    expect(rows).toEqual([expect.stringMatching(/^LOW-PEN,Item LOW-PEN,Pens,2,5$/)]);
+    const pdf = await download(t.h.url, t.admin, path.replace('csv', 'pdf'));
+    expect(pdf.bytes.subarray(0, 5).toString()).toBe('%PDF-');
+
+    const all = text((await download(t.h.url, t.admin, '/v1/exports/low-stock?format=csv')).bytes);
+    expect(all.filter((line) => line.startsWith('LOW-'))).toHaveLength(2);
+    const bad = await download(t.h.url, t.admin, '/v1/exports/low-stock?format=csv&categoryId=x');
+    expect(bad.status).toBe(400);
+    expect((await download(t.h.url, t.cashier, path)).status).toBe(403);
+  });
+
   it('reads 10,000 products in batches of 500 and streams them (bounded memory, ADR-020)', async () => {
     await t.prisma.product.createMany({
       data: Array.from({ length: 10_000 }, (_, index) => {

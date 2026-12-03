@@ -128,6 +128,7 @@ export class CreateSaleService {
       cashierId: viewer.userId,
       cashierName: await this.orders.cashierName(viewer.userId),
       customerId: input.customerId,
+      clientName: input.clientName ?? null,
       paymentMethod: input.paymentMethod,
       discountType: input.discount.type,
       discountValue: discountValue(input.discount),

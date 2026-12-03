@@ -14,6 +14,7 @@ import { useCart } from '../state/CartProvider';
 import { saleInputOf } from '../state/sale-input';
 
 import { BillGstField } from './BillGstField';
+import { ClientNameField } from './ClientNameField';
 import { DiscountField } from './DiscountField';
 import { ItemDiscountField } from './ItemDiscountField';
 import { PaymentMethodPicker } from './PaymentMethodPicker';
@@ -24,8 +25,9 @@ import type { CartPreview } from '../state/cart-preview';
 
 /**
  * Payment (`#43`, `#44`, F-20–F-22): totals, discount, Bill GST, method and, for Udhaar, the
- * customer. "Process Payment" is disabled while offline (D-05) and while an earlier sale is still
- * unconfirmed, so a sale is never sent twice under different keys.
+ * customer, then an optional client name for the receipt (F-44). "Process Payment" is disabled while
+ * offline (D-05) and while an earlier sale is still unconfirmed, so a sale is never sent twice under
+ * different keys.
  */
 export function PaymentDialog({
   open,
@@ -64,6 +66,7 @@ export function PaymentDialog({
           )}
           <BillGstField rate={preview.gstRate} />
           <PaymentMethodPicker />
+          <ClientNameField />
           {!online && (
             <p className="flex items-center gap-2 text-sm font-medium text-destructive">
               <CloudOffIcon className="size-4" aria-hidden /> Offline: billing paused.

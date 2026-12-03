@@ -16,10 +16,17 @@ function lineDiscount(discount: CartDiscount | undefined): { discount?: Discount
     : { discount: discountInput(discount) };
 }
 
+/** The client's name, left out when blank so the server stores none (F-44). */
+function clientNameOf(cart: CartState): { clientName?: string } {
+  const clientName = cart.clientName.trim();
+  return clientName === '' ? {} : { clientName };
+}
+
 /**
  * The `createSale` input for a priced cart: lines without prices, the discounts and Bill GST as
- * entered, and the previewed total as `expectedTotal` (PRICE_CHANGED if the server's differs).
- * Null while the cart cannot be sold (loading, unsellable line, invalid entry, no Udhaar customer).
+ * entered, the client's name if typed, and the previewed total as `expectedTotal` (PRICE_CHANGED if
+ * the server's differs). Null while the cart cannot be sold (loading, unsellable line, invalid
+ * entry, no Udhaar customer).
  */
 export function saleInputOf(
   cart: CartState,
@@ -50,6 +57,7 @@ export function saleInputOf(
     billGst: cart.billGst.applied ? { applied: true, rate: preview.gstRate } : { applied: false },
     paymentMethod: cart.paymentMethod,
     customerId: udhaar ? (cart.customer?.id ?? null) : null,
+    ...clientNameOf(cart),
     expectedTotal: toMoneyString(preview.bill.total),
   };
 }

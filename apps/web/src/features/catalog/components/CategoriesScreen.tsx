@@ -17,7 +17,6 @@ import { CategoryFormDialog } from './CategoryFormDialog';
 import { CategoryGrid } from './CategoryGrid';
 import { ProductFormDialog } from './ProductFormDialog';
 
-import type { CategoryExportFormat } from './CategoryCard';
 import type { CategoryFieldsFragment } from '@/graphql/__generated__/graphql';
 
 type Dialog =
@@ -65,14 +64,13 @@ export function CategoriesScreen() {
             setDialog({ kind: 'category', category });
           },
           onDelete: deletion.control.ask,
-          onExport: (category, format: CategoryExportFormat) => {
+          onExport: (category, { list, format }) => {
             const categoryName =
-              category.name.replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') ||
-              category.id;
+              category.name.replace(/[^a-zA-Z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || category.id;
             const categoryId = encodeURIComponent(category.id);
             void download(
-              `/v1/exports/products?format=${format}&categoryId=${categoryId}`,
-              `products-${categoryName}.${format}`,
+              `/v1/exports/${list}?format=${format}&categoryId=${categoryId}`,
+              `${list}-${categoryName}.${format}`,
             );
           },
         }}

@@ -87,6 +87,7 @@ deadline. No real customer data: factories generate fake names and phone numbers
 | FIN-28 | Item discount above the item, or above 100 %; a changed `expectedTotal` | `BAD_USER_INPUT` / `PRICE_CHANGED`; nothing written |
 | FIN-29 | Flat overall discount above what item discounts left | Refused; the exact amount is accepted |
 | FIN-30 | A bill fully discounted on its items, with a percentage overall | Nothing to allocate; total 0.00 |
+| FIN-31 | A bill with a client name; the same key again; the same key with another name; a blank name | Stored trimmed and on the receipt and reprint; replayed; `IDEMPOTENCY_KEY_REUSED`; a blank one stores NULL and hashes exactly as a bill without the field (F-44, ADR-050). Never in an event |
 
 ---
 
@@ -201,6 +202,7 @@ deadline. No real customer data: factories generate fake names and phone numbers
 | E2E-18 | Products: a never-sold product is deleted; a sold one is refused and stays (F-41) |
 | E2E-19 | Customers: one with no history is deleted; a cashier sees no Delete button (F-41) |
 | E2E-20 | Staff: an unused account is deleted; deleting your own account is refused (F-41) |
+| E2E-21 | Payment: a client name typed at payment is on the printed receipt and on its reprint from Order History (F-44; in `counter-tools.spec`, on the shared pages) |
 
 The suite shares two per-IP limits from one machine: `login-ip` (30 per 15 minutes) and `ws-connect` (30 per
 minute). New specs reuse sessions with `signInOnce` and move between pages by link, because each page load opens

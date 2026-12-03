@@ -98,6 +98,12 @@ describe('sales constraints (DATABASE.md §4.9–4.12)', () => {
     await rejects(line(3, '-1'));
   });
 
+  it('stores an optional client name, but never a blank one (F-44)', async () => {
+    await querySql(db.url, order({ client_name: "'Client A'" }));
+    await querySql(db.url, order({ client_name: 'NULL' }));
+    await rejects(order({ client_name: "'   '" }));
+  });
+
   it('keeps the status in step with the refunded total', async () => {
     await rejects(order({ status: "'REFUNDED'", refunded_total: '100' }));
     await rejects(order({ status: "'COMPLETED'", refunded_total: '10' }));

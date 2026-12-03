@@ -97,3 +97,9 @@
   text-align: right;
   white-space: nowrap;
 }
+
+/* A typed name may be long: let it wrap inside the 80 mm width (F-44). */
+.receipt-row-wrap span:last-child {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

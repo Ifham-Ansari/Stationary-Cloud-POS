@@ -40,6 +40,7 @@ model Order {
   cashierId         String?       @map("cashier_id") @db.Uuid
   cashierName       String        @map("cashier_name") @db.VarChar(120)
   customerId        String?       @map("customer_id") @db.Uuid
+  clientName        String?       @map("client_name") @db.VarChar(120)
   paymentMethod     PaymentMethod @map("payment_method")
   discountType      DiscountType  @map("discount_type")
   discountValue     Decimal       @map("discount_value") @db.Decimal(12, 2)

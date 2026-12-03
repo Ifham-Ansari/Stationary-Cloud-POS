@@ -1,68 +1,21 @@
 'use client';
 
-import { DownloadIcon, PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react';
+import { PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react';
 import Link from 'next/link';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+
+import { CategoryExportMenu, type CategoryExport } from './CategoryExportMenu';
 
 import type { CategoryFieldsFragment } from '@/graphql/__generated__/graphql';
-
-const EXPORT_FORMATS = [
-  { format: 'csv', label: 'CSV' },
-  { format: 'xlsx', label: 'Excel (.xlsx)' },
-  { format: 'pdf', label: 'PDF' },
-] as const;
-
-export type CategoryExportFormat = (typeof EXPORT_FORMATS)[number]['format'];
 
 export interface CategoryCardActions {
   exporting: boolean;
   onAddProduct: (category: CategoryFieldsFragment) => void;
   onEdit: (category: CategoryFieldsFragment) => void;
   onDelete: (category: CategoryFieldsFragment) => void;
-  onExport: (category: CategoryFieldsFragment, format: CategoryExportFormat) => void;
-}
-
-function CategoryExportMenu({
-  category,
-  actions,
-}: {
-  category: CategoryFieldsFragment;
-  actions: CategoryCardActions;
-}) {
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          size="sm"
-          variant="outline"
-          aria-label={`Export ${category.name}`}
-          disabled={actions.exporting}
-        >
-          <DownloadIcon /> Export
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
-        {EXPORT_FORMATS.map(({ format, label }) => (
-          <DropdownMenuItem
-            key={format}
-            onSelect={() => {
-              actions.onExport(category, format);
-            }}
-          >
-            {label}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
+  onExport: (category: CategoryFieldsFragment, choice: CategoryExport) => void;
 }
 
 /** One category in the grid (FEATURES.md §3.4): count, view, export, add, edit and delete. */
@@ -99,7 +52,11 @@ export function CategoryCard({
         >
           <PlusIcon /> Add product
         </Button>
-        <CategoryExportMenu category={category} actions={actions} />
+        <CategoryExportMenu
+          category={category}
+          exporting={actions.exporting}
+          onExport={actions.onExport}
+        />
         <Button
           size="sm"
           variant="ghost"

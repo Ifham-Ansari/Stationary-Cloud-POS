@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { productExportQuerySchema, productImportRowSchema } from './import.schemas.js';
+import {
+  lowStockExportQuerySchema,
+  productExportQuerySchema,
+  productImportRowSchema,
+} from './import.schemas.js';
 import {
   dailySalesArgsSchema,
   dashboardDateSchema,
@@ -63,6 +67,19 @@ describe('product import rows (F-11, Q37)', () => {
       includeArchived: true,
     });
     expect(productExportQuerySchema.safeParse({ format: 'docx' }).success).toBe(false);
+  });
+
+  it('narrows the low-stock export to one category when asked (F-43)', () => {
+    const categoryId = '0192f2c4-7d1e-7a00-8000-000000000001';
+    expect(lowStockExportQuerySchema.parse({ format: 'pdf', categoryId })).toEqual({
+      format: 'pdf',
+      categoryId,
+    });
+    expect(lowStockExportQuerySchema.parse({ format: 'csv' })).toEqual({ format: 'csv' });
+    expect(lowStockExportQuerySchema.safeParse({ format: 'csv', categoryId: 'x' }).success).toBe(
+      false,
+    );
+    expect(lowStockExportQuerySchema.safeParse({ format: 'xlsx' }).success).toBe(false);
   });
 });
 

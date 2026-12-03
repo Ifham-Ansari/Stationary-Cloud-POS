@@ -7,9 +7,10 @@ import { OrdersRepository, type OrderDetailRow } from '../persistence/orders.rep
 import { toOrderView } from './order-view';
 
 /**
- * The 80 mm receipt (SYSTEM_DESIGN.md §3.5, Q6b): shop profile, bill number, date, cashier,
- * lines, totals, payment method and, for Udhaar, the customer and their balance after this bill.
- * Built from the stored bill, so a reprint shows exactly what was charged.
+ * The 80 mm receipt (SYSTEM_DESIGN.md §3.5, Q6b): shop profile, bill number, date, cashier, the
+ * client's name if one was typed (F-44), lines, totals, payment method and, for Udhaar, the customer
+ * and their balance after this bill. Built from the stored bill, so a reprint shows exactly what was
+ * charged.
  */
 @Injectable()
 export class ReceiptBuilder {
@@ -30,6 +31,7 @@ export class ReceiptBuilder {
       exchangeReturnPolicy: shop.exchangeReturnPolicy,
       ...view,
       orderId: view.id,
+      clientName: order.clientName,
       customerBalance,
       lines: order.lines.map((line) => ({
         name: line.productName,

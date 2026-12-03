@@ -107,6 +107,17 @@ describe('saleInputOf (the createSale input)', () => {
     });
   });
 
+  it('sends the client name trimmed, and none when it is blank (F-44)', () => {
+    const preview = (state: CartState) => ({
+      ...previewCart(state, catalogue, '18'),
+      gstRate: '18',
+    });
+    const named = cart({ lines, clientName: '  Client A ' });
+    expect(saleInputOf(named, preview(named), 'k')?.clientName).toBe('Client A');
+    const blank = cart({ lines, clientName: '   ' });
+    expect(saleInputOf(blank, preview(blank), 'k')).not.toHaveProperty('clientName');
+  });
+
   it('needs a customer for Udhaar (D-15)', () => {
     const state = cart({ lines, paymentMethod: 'UDHAAR' });
     const preview = { ...previewCart(state, catalogue, '18'), gstRate: '18' };

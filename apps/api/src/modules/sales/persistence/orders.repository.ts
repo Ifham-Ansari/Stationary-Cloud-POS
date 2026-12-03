@@ -50,10 +50,12 @@ export const LINE_SELECT = {
 
 export type OrderRow = Prisma.OrderGetPayload<{ select: typeof ORDER_SELECT }>;
 export type OrderLineRow = Prisma.OrderLineGetPayload<{ select: typeof LINE_SELECT }>;
-export type OrderDetailRow = OrderRow & { lines: OrderLineRow[] };
+/** A whole bill; `clientName` is only read for receipts, so order lists never carry it. */
+export type OrderDetailRow = OrderRow & { clientName: string | null; lines: OrderLineRow[] };
 
 const DETAIL_SELECT = {
   ...ORDER_SELECT,
+  clientName: true,
   lines: { select: LINE_SELECT, orderBy: { lineNo: 'asc' } },
 } as const satisfies Prisma.OrderSelect;
 

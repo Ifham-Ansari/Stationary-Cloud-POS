@@ -72,6 +72,15 @@ describe('cart reducer (SYSTEM_DESIGN.md §3.1)', () => {
     expect(cartReducer(udhaar, { type: 'clear' })).toBe(EMPTY_CART);
   });
 
+  it('keeps the client name as typed until the sale clears the cart (F-44)', () => {
+    const named = run({ type: 'setClientName', clientName: ' Client A' });
+    expect(named.clientName).toBe(' Client A');
+    expect(
+      cartReducer(named, { type: 'setPaymentMethod', paymentMethod: 'UDHAAR' }).clientName,
+    ).toBe(' Client A');
+    expect(cartReducer(named, { type: 'clear' }).clientName).toBe('');
+  });
+
   it('sets a discount on one line of a product, and it goes with the line (D-27)', () => {
     const discount = { type: 'FLAT' as const, amount: '5', percent: '' };
     const cart = run(
@@ -101,6 +110,7 @@ describe('restoreCart (a saved cart from this browser)', () => {
       billGst: { applied: true, rate: '17' },
       paymentMethod: 'UDHAAR',
       customer: { id: P2, name: 'Ali' },
+      clientName: 'Client A',
     });
     expect(restored).toEqual({
       lines: [{ productId: P1, unit: 'PIECE', quantity: 2 }],
@@ -109,7 +119,9 @@ describe('restoreCart (a saved cart from this browser)', () => {
       billGst: { applied: true, rate: '17' },
       paymentMethod: 'UDHAAR',
       customer: { id: P2, name: 'Ali' },
+      clientName: 'Client A',
     });
+    expect(restoreCart({ lines: [], clientName: 7 }).clientName).toBe('');
   });
 
   it('keeps item discounts, and a half-typed one never costs the line (D-27)', () => {

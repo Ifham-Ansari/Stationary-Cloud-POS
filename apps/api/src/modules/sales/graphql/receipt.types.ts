@@ -79,6 +79,12 @@ export class Receipt {
   @Field(() => String, { nullable: true, description: 'Udhaar bills only.' })
   customerName!: string | null;
 
+  @Field(() => String, {
+    nullable: true,
+    description: "The client's name typed at the till (F-44).",
+  })
+  clientName!: string | null;
+
   @Field(() => MoneyScalar, {
     nullable: true,
     description: 'Udhaar: khata balance after this bill.',
