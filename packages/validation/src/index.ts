@@ -11,3 +11,4 @@ export * from './reporting.schemas.js';
 export * from './sales.schemas.js';
 export * from './settings.schemas.js';
 export * from './staff.schemas.js';
+export * from './statement.schemas.js';

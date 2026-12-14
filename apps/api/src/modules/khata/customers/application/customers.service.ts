@@ -4,14 +4,12 @@ import { LedgerPosting } from '../../ledger/ledger-posting.service';
 import { contactData, PartyCommands } from '../../ledger/party-commands.service';
 import { PartyQueries } from '../../ledger/party-queries.service';
 import { PartyService } from '../../ledger/party.service';
-import {
-  CustomersRepository,
-  type CustomerEntryRow,
-  type CustomerRow,
-} from '../persistence/customers.repository';
+import { StatementQueries } from '../../ledger/statement-queries.service';
+import { CustomersRepository, type CustomerRow } from '../persistence/customers.repository';
 
 import type { Principal } from '../../../../common/auth/principal';
 import type { PartyContact } from '../../ledger/party-store';
+import type { CustomerEntryRow } from '../persistence/customer-entries';
 import type {
   AddCustomerCreditInput,
   CreateCustomerInput,
@@ -34,8 +32,9 @@ export class CustomersService extends PartyService<
     queries: PartyQueries,
     commands: PartyCommands,
     posting: LedgerPosting,
+    statements: StatementQueries,
   ) {
-    super(store, { queries, commands, posting });
+    super(store, { queries, commands, posting, statements });
   }
 
   protected toData(input: CreateCustomerInput): PartyContact {

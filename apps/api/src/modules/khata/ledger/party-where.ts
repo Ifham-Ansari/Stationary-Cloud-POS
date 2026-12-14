@@ -5,7 +5,7 @@ import { AppError } from '../../../common/errors/app-error';
 import { decodeCursor, encodeCursor } from '../../../common/pagination/cursor.codec';
 import { keysetWhere, type KeysetSort } from '../../../common/pagination/keyset';
 
-import type { LedgerRow, LedgerWindow, PartyFilter } from './party-store';
+import type { EntryCursor, LedgerRow, LedgerWindow, PartyFilter } from './party-store';
 
 /** Party lists: name order, then id (index `<table>_active_name_idx`). */
 export const PARTY_SORT: KeysetSort = { name: 'NAME_ASC', field: 'nameKey', direction: 'asc' };
@@ -37,11 +37,16 @@ export function partyWhere(filter: PartyFilter, after: string | null | undefined
 }
 
 /** Decodes a ledger cursor (created_at, bigint id); anything malformed is BAD_CURSOR. */
-export function ledgerCursor(after: string | null | undefined): LedgerWindow['cursor'] {
+export function ledgerCursor(after: string | null | undefined): EntryCursor | null {
+  return entryCursor(after, LEDGER_SORT);
+}
+
+/** Decodes an entry cursor of `sort`: newest-first ledgers or oldest-first statements (F-45). */
+export function entryCursor(after: string | null | undefined, sort: string): EntryCursor | null {
   if (after === null || after === undefined) {
     return null;
   }
-  const { key, id } = decodeCursor(after, LEDGER_SORT);
+  const { key, id } = decodeCursor(after, sort);
   const createdAt = new Date(String(key));
   if (Number.isNaN(createdAt.getTime()) || !/^\d+$/.test(id)) {
     throw new AppError(

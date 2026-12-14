@@ -4,6 +4,7 @@ import { useQuery } from '@apollo/client/react';
 
 import { KhataActions } from '@/components/ledger/KhataActions';
 import { PartyLedgerView } from '@/components/ledger/PartyLedgerView';
+import { StatementButton } from '@/components/ledger/StatementButton';
 import { useLedgerPages } from '@/components/ledger/usePartyList';
 import { useCan } from '@/features/auth';
 import { userMessageOf } from '@/lib/errors/graphql-error';
@@ -11,6 +12,8 @@ import { userMessageOf } from '@/lib/errors/graphql-error';
 import { VendorDocument, VendorLedgerDocument } from '../graphql/vendors.documents';
 import { useVendorKhata } from '../hooks/useVendorKhata';
 import { VENDOR_BALANCE_LABELS, VENDOR_ENTRY_LABELS, vendorSummary } from '../vendor-labels';
+
+import { VendorStatement } from './VendorStatement';
 
 import type { VendorFieldsFragment } from '@/graphql/__generated__/graphql';
 
@@ -35,30 +38,36 @@ function VendorKhata({ vendor }: { vendor: VendorFieldsFragment }) {
       ledger={data?.vendorLedger}
       error={error}
       actions={
-        <KhataActions
-          config={{
-            ...mutations,
-            raise: {
-              label: 'Add purchase',
-              description:
-                'Maal khareeda: the amount is added to what the shop owes. Stock is not changed.',
-              noteLabel: 'Description (optional)',
-            },
-            lower: {
-              label: 'Make payment',
-              description: 'A payment or installment: the amount is taken off what the shop owes.',
-            },
-            party: { ...vendor, archived: vendor.archivedAt !== null },
-            withProducts: true,
-            canArchive,
-          }}
-        />
+        <>
+          <KhataActions
+            config={{
+              ...mutations,
+              raise: {
+                label: 'Add purchase',
+                description:
+                  'Maal khareeda: the amount is added to what the shop owes. Stock is not changed.',
+                noteLabel: 'Description (optional)',
+              },
+              lower: {
+                label: 'Make payment',
+                description:
+                  'A payment or installment: the amount is taken off what the shop owes.',
+              },
+              party: { ...vendor, archived: vendor.archivedAt !== null },
+              withProducts: true,
+              canArchive,
+            }}
+          />
+          <StatementButton partyName={vendor.name}>
+            <VendorStatement vendor={vendor} />
+          </StatementButton>
+        </>
       }
     />
   );
 }
 
-/** One vendor's khata (F-26 `#24`): dues, actions and the ledger. */
+/** One vendor's khata (F-26 `#24`): dues, actions, the ledger and its statements (F-45). */
 export function VendorKhataPanel({ vendorId }: { vendorId: string }) {
   const { data, error } = useQuery(VendorDocument, { variables: { id: vendorId } });
   if (error !== undefined) {

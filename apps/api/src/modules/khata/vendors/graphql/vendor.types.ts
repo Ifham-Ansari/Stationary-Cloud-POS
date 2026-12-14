@@ -11,6 +11,7 @@ import {
   PartyContactInput,
   PartyFields,
 } from '../../ledger/graphql/party.types';
+import { StatementArgs, StatementEntriesArgs } from '../../ledger/graphql/statement.types';
 
 import type { PaymentMethod, VendorEntryType } from '@pos/contracts';
 
@@ -53,6 +54,20 @@ export class VendorLedgerArgs extends PageArgs {
 
   @Field(() => Boolean, { nullable: true, description: 'Older than 90 days too (F-35).' })
   includeArchived?: boolean | null;
+}
+
+/** `vendorStatement` (F-45). */
+@ArgsType()
+export class VendorStatementArgs extends StatementArgs {
+  @Field(() => ID)
+  vendorId!: string;
+}
+
+/** `vendorStatementEntries` (F-45): oldest first. */
+@ArgsType()
+export class VendorStatementEntriesArgs extends StatementEntriesArgs {
+  @Field(() => ID)
+  vendorId!: string;
 }
 
 @InputType()

@@ -3,6 +3,8 @@ import { Injectable } from '@nestjs/common';
 import { keysetOrderBy } from '../../../../common/pagination/keyset';
 import { TransactionalClient } from '../../../../infrastructure/prisma/transactional-client';
 import { LEDGER_ORDER, ledgerWhere, PARTY_SORT, partyWhere } from '../../ledger/party-where';
+import { statementTotals } from '../../ledger/persistence/statement-totals';
+import { STATEMENT_ORDER, statementWhere } from '../../ledger/statement-where';
 
 import type {
   LedgerWindow,
@@ -10,6 +12,9 @@ import type {
   PartyContact,
   PartyFilter,
   PartyStore,
+  StatementRange,
+  StatementTotals,
+  StatementWindow,
 } from '../../ledger/party-store';
 import type { Prisma } from '@pos/database';
 
@@ -156,5 +161,21 @@ export class VendorsRepository implements PartyStore<VendorRow, VendorData, Vend
     return this.db.client.vendorLedgerEntry.count({
       where: where,
     });
+  }
+
+  /** A statement page (F-45), oldest first. */
+  listStatementEntries(partyId: string, window: StatementWindow): Promise<VendorEntryRow[]> {
+    const where = statementWhere('vendorId', partyId, window) as Prisma.VendorLedgerEntryWhereInput;
+    const orderBy = [...STATEMENT_ORDER];
+    return this.db.client.vendorLedgerEntry.findMany({
+      where,
+      orderBy,
+      take: window.take,
+      select: VENDOR_ENTRY_SELECT,
+    });
+  }
+
+  statementTotals(partyId: string, range: StatementRange): Promise<StatementTotals> {
+    return statementTotals(this.db, this.kind, partyId, range);
   }
 }

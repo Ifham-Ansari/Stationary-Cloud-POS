@@ -54,6 +54,43 @@ export const VendorLedgerDocument = graphql(`
   }
 `);
 
+/** A month's or the lifetime's totals (F-45); without a period, the current business month. */
+export const VendorStatementDocument = graphql(`
+  query VendorStatement($vendorId: ID!, $period: StatementPeriodInput) {
+    vendorStatement(vendorId: $vendorId, period: $period) {
+      month
+      from
+      to
+      openingBalance
+      raised
+      lowered
+      closingBalance
+      entryCount
+    }
+  }
+`);
+
+/** The statement's entries, oldest first; the total comes from the statement's `entryCount`. */
+export const VendorStatementEntriesDocument = graphql(`
+  query VendorStatementEntries($vendorId: ID!, $period: StatementPeriodInput, $after: String) {
+    vendorStatementEntries(vendorId: $vendorId, period: $period, after: $after) {
+      nodes {
+        id
+        type
+        amount
+        balanceAfter
+        paymentMethod
+        note
+        businessDate
+      }
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+    }
+  }
+`);
+
 export const CreateVendorDocument = graphql(`
   mutation CreateVendor($input: CreateVendorInput!) {
     createVendor(input: $input) {

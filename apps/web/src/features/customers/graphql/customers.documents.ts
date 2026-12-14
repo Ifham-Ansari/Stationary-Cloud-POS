@@ -56,6 +56,44 @@ export const CustomerLedgerDocument = graphql(`
   }
 `);
 
+/** A month's or the lifetime's totals (F-45); without a period, the current business month. */
+export const CustomerStatementDocument = graphql(`
+  query CustomerStatement($customerId: ID!, $period: StatementPeriodInput) {
+    customerStatement(customerId: $customerId, period: $period) {
+      month
+      from
+      to
+      openingBalance
+      raised
+      lowered
+      closingBalance
+      entryCount
+    }
+  }
+`);
+
+/** The statement's entries, oldest first; the total comes from the statement's `entryCount`. */
+export const CustomerStatementEntriesDocument = graphql(`
+  query CustomerStatementEntries($customerId: ID!, $period: StatementPeriodInput, $after: String) {
+    customerStatementEntries(customerId: $customerId, period: $period, after: $after) {
+      nodes {
+        id
+        type
+        amount
+        balanceAfter
+        paymentMethod
+        note
+        billNumber
+        businessDate
+      }
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+    }
+  }
+`);
+
 export const CreateCustomerDocument = graphql(`
   mutation CreateCustomer($input: CreateCustomerInput!) {
     createCustomer(input: $input) {

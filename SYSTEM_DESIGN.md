@@ -308,7 +308,8 @@ inject them.
      so nothing is fetched for data no one is viewing.
    - Aggregate signals (`order.created` on the dashboard, `lowStock.countChanged`, `category.changed` counts,
      `settings.changed`) trigger a **coalesced** refetch: at most one per 1.5 s per key, via
-     `lib/timing/debounce.ts`, and only if the query is active.
+     `lib/timing/debounce.ts`, and only if the query is active. Balance events also refetch an open khata
+     ledger and an open statement (F-45); both are named in `lib/realtime/live-queries.ts`.
 
 ### 5.5 Reconnection and recovery
 
@@ -319,7 +320,8 @@ inject them.
   1. `client.refetchQueries({ include: 'active' })`, covering only mounted screens (each ≤ 50 rows or a small aggregate).
   2. `productsByIds(cartProductIds − alreadyRefetched)` when a cart exists (≤ 50 ids).
   3. Evict inactive list root fields (`products`, `lowStockProducts`, `orders`, `customers`, `vendors`,
-     `customerLedger`, `vendorLedger`, `categories`, `dashboard`) so they refetch when next mounted.
+     `customerLedger`, `vendorLedger`, the four statement fields, `categories`, `dashboard`) so they refetch when
+     next mounted.
 - **Never:** full-catalogue reloads, replaying the outbox, or refetching AI mutations.
 - **Server side:** when an instance's Redis **subscriber** reconnects, it may have missed messages. It sends
   `system.resyncRequired` to all its sockets (`resync.notifier.ts`).
@@ -579,8 +581,8 @@ headers at all; SEC-07).
 `staff.updated`, `staff.statusChanged`, `staff.passwordReset`, `staff.deleted`, `settings.updated`, `settings.aiKeySet`,
 `settings.aiKeyCleared`, `settings.aiKeyReencrypted`, `category.created|updated|deleted`, `product.created|updated|cloned|archived|restored|deleted`,
 `stock.restocked`, `stock.adjusted`, `sale.refunded`, `customer.created|updated|archived|restored|deleted`,
-`customer.creditAdded`, `customer.paymentReceived`, `vendor.created|updated|archived|restored|deleted`,
-`vendor.purchaseAdded`, `vendor.paymentMade`, `catalog.importStarted`, `catalog.importCompleted`,
+`customer.creditAdded`, `customer.paymentReceived`, `customer.statementExported`, `vendor.created|updated|archived|restored|deleted`,
+`vendor.purchaseAdded`, `vendor.paymentMade`, `vendor.statementExported` (F-45: period and format, no names), `catalog.importStarted`, `catalog.importCompleted`,
 `catalog.exported`, `ai.requested`. Sales are not separately audited: the order row is the record.
 
 ### 9.4 Personal data

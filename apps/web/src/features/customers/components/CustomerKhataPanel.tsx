@@ -5,6 +5,7 @@ import { PrinterIcon } from 'lucide-react';
 
 import { KhataActions } from '@/components/ledger/KhataActions';
 import { PartyLedgerView } from '@/components/ledger/PartyLedgerView';
+import { StatementButton } from '@/components/ledger/StatementButton';
 import { useLedgerPages } from '@/components/ledger/usePartyList';
 import { Button } from '@/components/ui/button';
 import { useCan } from '@/features/auth';
@@ -14,6 +15,8 @@ import { userMessageOf } from '@/lib/errors/graphql-error';
 import { CUSTOMER_BALANCE_LABELS, CUSTOMER_ENTRY_LABELS } from '../customer-labels';
 import { CustomerDocument, CustomerLedgerDocument } from '../graphql/customers.documents';
 import { useCustomerKhata } from '../hooks/useCustomerKhata';
+
+import { CustomerStatement } from './CustomerStatement';
 
 import type { CustomerFieldsFragment } from '@/graphql/__generated__/graphql';
 
@@ -58,24 +61,29 @@ function CustomerKhata({ customer }: { customer: CustomerFieldsFragment }) {
           )
         }
         actions={
-          <KhataActions
-            config={{
-              ...mutations,
-              raise: {
-                label: 'Add Udhaar',
-                description:
-                  'Goods given on credit: the amount is added to what the customer owes.',
-                noteLabel: 'Note (optional)',
-              },
-              lower: {
-                label: 'Receive payment',
-                description: 'Money received: the amount is taken off what the customer owes.',
-              },
-              party: { ...customer, archived: customer.archivedAt !== null },
-              withProducts: false,
-              canArchive,
-            }}
-          />
+          <>
+            <KhataActions
+              config={{
+                ...mutations,
+                raise: {
+                  label: 'Add Udhaar',
+                  description:
+                    'Goods given on credit: the amount is added to what the customer owes.',
+                  noteLabel: 'Note (optional)',
+                },
+                lower: {
+                  label: 'Receive payment',
+                  description: 'Money received: the amount is taken off what the customer owes.',
+                },
+                party: { ...customer, archived: customer.archivedAt !== null },
+                withProducts: false,
+                canArchive,
+              }}
+            />
+            <StatementButton partyName={customer.name}>
+              <CustomerStatement customer={customer} />
+            </StatementButton>
+          </>
         }
       />
       {printer.element}
@@ -85,7 +93,8 @@ function CustomerKhata({ customer }: { customer: CustomerFieldsFragment }) {
 
 /**
  * One customer's khata (F-25 `#20`): balance, actions and the ledger, where any Udhaar bill can be
- * regenerated for a customer who lost it (F-40). Live via balance events.
+ * regenerated for a customer who lost it (F-40), and monthly or lifetime statements (F-45). Live via
+ * balance events.
  */
 export function CustomerKhataPanel({ customerId }: { customerId: string }) {
   const { data, error } = useQuery(CustomerDocument, { variables: { id: customerId } });

@@ -3,29 +3,28 @@ import { requestHashBytes } from '../../../common/idempotency/request-hash';
 import type { LedgerPosting, Posting } from './ledger-posting.service';
 import type { PartyCommands } from './party-commands.service';
 import type { PartyQueries } from './party-queries.service';
-import type { LedgerRow, PartyFilter, PartyRow, PartyStore } from './party-store';
+import type { LedgerRow, PageRequest, PartyFilter, PartyRow, PartyStore } from './party-store';
+import type { StatementQueries } from './statement-queries.service';
 import type { Principal } from '../../../common/auth/principal';
+import type { StatementPeriod } from '@pos/validation';
 
 /** The shared services every party kind uses. */
 export interface PartyDeps {
   queries: PartyQueries;
   commands: PartyCommands;
   posting: LedgerPosting;
-}
-
-export interface PageRequest {
-  first: number;
-  after?: string | null | undefined;
+  statements: StatementQueries;
 }
 
 /**
- * What customers and vendors share (F-25, F-26): lists, ledgers, create, update, archive. Each kind
- * extends it with its store, its contact mapping and its own entry types.
+ * What customers and vendors share (F-25, F-26, F-45): lists, ledgers, statements, create,
+ * update, archive. Each kind extends it with its store, its contact mapping and its entry types.
  */
 export abstract class PartyService<Row extends PartyRow, Data, Entry extends LedgerRow, Input> {
   private readonly queries: PartyQueries;
   private readonly commands: PartyCommands;
   protected readonly posting: LedgerPosting;
+  private readonly statements: StatementQueries;
 
   protected constructor(
     protected readonly store: PartyStore<Row, Data, Entry>,
@@ -34,6 +33,7 @@ export abstract class PartyService<Row extends PartyRow, Data, Entry extends Led
     this.queries = deps.queries;
     this.commands = deps.commands;
     this.posting = deps.posting;
+    this.statements = deps.statements;
   }
 
   /** Store columns for a validated create or update input. */
@@ -49,6 +49,21 @@ export abstract class PartyService<Row extends PartyRow, Data, Entry extends Led
 
   ledger(partyId: string, args: PageRequest & { includeArchived?: boolean | null | undefined }) {
     return this.queries.ledger(this.store, partyId, args);
+  }
+
+  /** A month's or the lifetime's totals (F-45); NOT_FOUND for a party that does not exist. */
+  statement(partyId: string, period: StatementPeriod) {
+    return this.statements.summary(this.store, partyId, period);
+  }
+
+  /** The statement's entries, oldest first (F-45). */
+  statementEntries(partyId: string, period: StatementPeriod, page: PageRequest) {
+    return this.statements.entries(this.store, partyId, period, page);
+  }
+
+  /** A statement file to stream (F-45, API.md §9). */
+  statementFile(partyId: string, period: StatementPeriod) {
+    return this.statements.file(this.store, partyId, period);
   }
 
   create(input: Input, viewer: Principal): Promise<Row> {

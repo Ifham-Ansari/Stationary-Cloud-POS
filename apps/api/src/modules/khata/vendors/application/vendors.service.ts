@@ -4,6 +4,7 @@ import { LedgerPosting } from '../../ledger/ledger-posting.service';
 import { contactData, PartyCommands } from '../../ledger/party-commands.service';
 import { PartyQueries } from '../../ledger/party-queries.service';
 import { PartyService } from '../../ledger/party.service';
+import { StatementQueries } from '../../ledger/statement-queries.service';
 import {
   VendorsRepository,
   type VendorData,
@@ -30,8 +31,9 @@ export class VendorsService extends PartyService<
     queries: PartyQueries,
     commands: PartyCommands,
     posting: LedgerPosting,
+    statements: StatementQueries,
   ) {
-    super(store, { queries, commands, posting });
+    super(store, { queries, commands, posting, statements });
   }
 
   protected toData(input: CreateVendorInput): VendorData {

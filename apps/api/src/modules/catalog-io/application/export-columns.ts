@@ -1,29 +1,11 @@
 import { piecesToThreshold } from '@pos/domain';
 
 import { moneyText } from '../../../common/graphql/scalars';
+import { safeText, type ExportColumn as Column } from '../../../infrastructure/files/sheet';
 
 import type { ProductView } from '../../catalog';
 
-export type Cell = string | number | null;
-
-export interface ExportColumn {
-  header: string;
-  /** Relative width (characters) for XLSX and PDF. */
-  width: number;
-  /** Shown in the PDF too (the PDF has no room for every column, nor Urdu glyphs). */
-  inPdf: boolean;
-  /** Printed as "Rs 1,234.50" in the PDF, like the screens (plain decimals in CSV and XLSX). */
-  isMoney?: true;
-  value: (product: ProductView) => Cell;
-}
-
-/**
- * A text cell a spreadsheet must never run as a formula (SEC-14, OWASP CSV injection): cells
- * starting with = + - @, tab or carriage return get a leading apostrophe.
- */
-export function safeText(value: string | null): string | null {
-  return value !== null && /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
-}
+type ExportColumn = Column<ProductView>;
 
 const money = (value: { toString: () => string } | null): string | null =>
   value === null ? null : moneyText(value);

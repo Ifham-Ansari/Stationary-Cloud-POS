@@ -67,6 +67,7 @@ These override the screenshots wherever they differ. **D** = decided by the owne
 | D-29 | Import and categories | **New (owner, 2026-11-08):** an import creates the categories its file names, first, then files each product under its category. This replaces "imports never create categories" in Q37 |
 | D-30 | Low stock per category | **New (owner, 2026-12-03):** each category's Export menu also exports only that category's low-stock products, as CSV or PDF (the low-stock formats). The whole low-stock export stays as it was |
 | D-31 | Client name on the bill | **New (owner, 2026-12-03):** at payment the cashier may type the client's name (optional, any payment method). When typed, it is printed on the receipt, labelled **Customer**, and on every reprint of that bill. A blank name prints nothing |
+| D-32 | Khata statement | **New (owner, 2026-12-12):** each customer's and each vendor's khata has a **Statement**: every entry of any calendar month, or of the whole khata (lifetime), with its totals, and a download of either as CSV or PDF. Details in Q45 |
 
 **Assumptions derived from the decisions (confirm at review)**
 
@@ -264,6 +265,7 @@ relevance, pagination and backend entities. "Real-time" and "pagination" entries
 | Ledger (C) `#20` | Header with Edit, phone, Outstanding Balance; "+ Add Udhaar (Goods on Credit)"; "− Receive Payment"; rows Date, Type, Description, Amount, running Balance; paginated |
 | Credit sale link (C) | Udhaar rows reference the order ("Order ORD-…") |
 | Receive payment (C) `#21` | Amount, method (Cash default), Note (optional) |
+| Statement (D-32) | **New:** a month (previous/next, or any month) or the lifetime: balance brought forward, Udhaar added, payments and refunds, closing balance, the entries oldest first; CSV and PDF downloads (F-45, Q45) |
 | Pagination | List and ledger, 50 max |
 | Entities | Customer, CustomerLedgerEntry, Order |
 | Questions | Q9, Q10, Q25 (manual Udhaar form not captured) |
@@ -278,6 +280,7 @@ relevance, pagination and backend entities. "Real-time" and "pagination" entries
 | Ledger (C) `#24` | "Outstanding Dues (we owe)"; "+ Add Purchase (Maal Khareeda)"; "− Make Payment / Installment"; paginated rows |
 | Add purchase (C) `#26` | Amount and Description only. **Purchases are not itemised and do not change stock** |
 | Payment (C) `#25` | Amount, method, Note |
+| Statement (D-32) | **New:** as for customers, with purchases and payments made (F-45, Q45) |
 | Entities | Vendor, VendorLedgerEntry |
 
 ### 3.11 AI Assistant (admin only) — `#27`–`#33`, `#35`
@@ -396,6 +399,7 @@ Status for every row: **Not started**.
 | F-42 | **New:** imports create missing categories; exports carry each product's category | D-29 | Must |
 | F-43 | **New:** export one category's low-stock products (CSV, PDF) from its card | D-30 | Must |
 | F-44 | **New:** optional client name at payment, printed on the receipt and reprints | D-31 | Must |
+| F-45 | **New:** monthly and lifetime khata statements for each customer and vendor, downloadable as CSV or PDF | D-32 | Must |
 
 ---
 
@@ -442,6 +446,7 @@ Q13 → D-23 · Q15 → D-18 · Q16 → D-19 (clone only) · Q17 → D-22 (scope
 | Q42 | Migration: 4 old khata payments (Rs 6,225) have no payment method, and the new system requires one | **Owner, 2026-11-10: as proposed.** Recorded as Cash and listed in the migration report |
 | Q43 | Migration: the old app did not record refund dates, but reports count a refund on its own date (Q28) | **Owner, 2026-11-10: as proposed.** A migrated refund takes its bill's date; a refunded Udhaar bill uses the date of its khata credit |
 | Q44 | Migration: the old default Bill GST rate is 18 %, the new setting is 0 % | **Owner, 2026-11-10: as proposed.** Keep the new setting; the report shows the old value |
+| Q45 | What a khata statement contains, and who may see it (D-32, F-45) | **Default, confirm at review.** A month is a calendar month of business dates (Asia/Karachi). The statement opens on the balance brought forward (every entry before the month; 0 for the lifetime), lists every entry of the period oldest first with its running balance, and gives what raised the balance (customers: Udhaar added; vendors: purchases), what lowered it (payments and refunds; payments made) and the closing balance. The 90-day ledger window (F-35) does not apply. Without a choice it shows the current month. Whoever may read the khata may see and download it, so cashiers too (D-11); archived parties keep their statements. Files are CSV and PDF, like the low-stock export; each download is audited and counts towards the export limit (20 an hour). The PDF's built-in font has no Urdu letters, so Urdu text appears only in the CSV |
 
 **Proposed additions (not in the old app; build only if the owner agrees)**
 
@@ -512,4 +517,5 @@ results, compliance audit, limitations). Infrastructure phases 1–6 are tracked
 | F-42 | Imports create categories | F-11, F-12 | Owner update | COMPLETE | [F-42](docs/progress/F-42.md) |
 | F-43 | Low-stock export per category | F-12, F-13 | Owner update | COMPLETE | [F-43](docs/progress/F-43.md) |
 | F-44 | Client name on the bill | F-22, F-23 | Owner update | COMPLETE | [F-44](docs/progress/F-44.md) |
+| F-45 | Khata statements (month and lifetime) | F-25, F-26, F-35 | Owner update | COMPLETE | [F-45](docs/progress/F-45.md) |
 | F-14, F-17, F-24, F-27 | Replaced or dropped (D-23, D-12, D-03) | — | — | Not applicable | — |

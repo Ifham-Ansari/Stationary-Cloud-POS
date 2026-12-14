@@ -27,6 +27,21 @@ export function toEntryView<Entry extends LedgerRow>(row: Entry): LedgerEntryVie
   };
 }
 
+/** One page of entries read with `take = first + 1`: an extra row means another page follows. */
+export function entryPage<Entry extends LedgerRow>(
+  rows: Entry[],
+  first: number,
+  cursorOf: (row: Entry) => string,
+  loadTotalCount: () => Promise<number>,
+): ConnectionValue<LedgerEntryView<Entry>> {
+  const nodes = rows.slice(0, first);
+  const last = nodes.at(-1);
+  const pageInfo = new PageInfo();
+  pageInfo.hasNextPage = rows.length > first;
+  pageInfo.endCursor = last === undefined ? null : cursorOf(last);
+  return { nodes: nodes.map(toEntryView), pageInfo, loadTotalCount };
+}
+
 /**
  * Reads shared by customers and vendors (API.md §6.1): name-ordered keyset lists and newest-first
  * ledgers limited to the last 90 days unless `includeArchived` (D-12, F-35). Totals are COUNTs run
@@ -73,15 +88,6 @@ export class PartyQueries {
       take: args.first + 1,
       cursor: ledgerCursor(args.after),
     });
-    const nodes = rows.slice(0, args.first);
-    const last = nodes.at(-1);
-    const pageInfo = new PageInfo();
-    pageInfo.hasNextPage = rows.length > args.first;
-    pageInfo.endCursor = last === undefined ? null : ledgerEndCursor(last);
-    return {
-      nodes: nodes.map(toEntryView),
-      pageInfo,
-      loadTotalCount: () => store.countEntries(partyId, since),
-    };
+    return entryPage(rows, args.first, ledgerEndCursor, () => store.countEntries(partyId, since));
   }
 }

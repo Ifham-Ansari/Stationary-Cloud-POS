@@ -11,6 +11,18 @@ export { discountTotal, itemDiscount } from './billing/discount.js';
 export { billGstAmount, lineTax } from './billing/tax.js';
 export { DomainRuleError } from './errors.js';
 export { balanceState, ledgerDelta } from './khata/ledger.js';
+export {
+  CUSTOMER_BALANCE_LABELS,
+  CUSTOMER_ENTRY_LABELS,
+  CUSTOMER_STATEMENT_LABELS,
+  PAYMENT_METHOD_LABEL,
+  VENDOR_BALANCE_LABELS,
+  VENDOR_ENTRY_LABELS,
+  VENDOR_STATEMENT_LABELS,
+  balanceText,
+  type BalanceLabels,
+  type StatementLabels,
+} from './khata/labels.js';
 export { allocate, type Allocation } from './money/allocate.js';
 export { Decimal } from './money/decimal.js';
 export { formatRs } from './money/format.js';
@@ -40,6 +52,14 @@ export {
   startOfWeek,
   type BusinessDate,
 } from './time/business-date.js';
+export {
+  formatMonth,
+  isBusinessMonth,
+  monthOf,
+  monthRange,
+  shiftMonth,
+  type BusinessMonth,
+} from './time/business-month.js';
 export { formatBusinessDate, formatDate, formatDateTime } from './time/format-date.js';
 export {
   piecesPerUnit,

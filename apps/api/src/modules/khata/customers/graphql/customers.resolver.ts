@@ -6,6 +6,7 @@ import { RequirePermission } from '../../../../common/auth/access-policy';
 import { CurrentViewer } from '../../../../common/auth/current-viewer.decorator';
 import { ZodValidationPipe } from '../../../../common/validation/zod-validation.pipe';
 import { PartiesArgs } from '../../ledger/graphql/party.types';
+import { KhataStatement } from '../../ledger/graphql/statement.types';
 import { CustomersService } from '../application/customers.service';
 
 import * as types from './customer.types';
@@ -41,6 +42,24 @@ export class CustomersResolver {
     @Args(new ZodValidationPipe(schemas.customerLedgerArgsSchema)) args: types.CustomerLedgerArgs,
   ): Promise<ConnectionValue<types.CustomerLedgerEntry>> {
     return this.service.ledger(args.customerId, args);
+  }
+
+  @Query(() => KhataStatement, { description: "A month's or the lifetime's totals (F-45)." })
+  @RequirePermission('customers:read')
+  customerStatement(
+    @Args(new ZodValidationPipe(schemas.customerStatementArgsSchema))
+    args: types.CustomerStatementArgs,
+  ): Promise<KhataStatement> {
+    return this.service.statement(args.customerId, args.period);
+  }
+
+  @Query(() => types.CustomerLedgerEntryConnection, { description: 'Oldest first (F-45).' })
+  @RequirePermission('customers:read')
+  customerStatementEntries(
+    @Args(new ZodValidationPipe(schemas.customerStatementEntriesArgsSchema))
+    args: types.CustomerStatementEntriesArgs,
+  ): Promise<ConnectionValue<types.CustomerLedgerEntry>> {
+    return this.service.statementEntries(args.customerId, args.period, args);
   }
 
   @Mutation(() => types.Customer)

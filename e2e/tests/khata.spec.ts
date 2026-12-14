@@ -1,9 +1,13 @@
+import { readFile } from 'node:fs/promises';
+
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { signInOnce } from '../fixtures/auth.fixture.js';
 import { E2E_USERS } from '../fixtures/users.js';
 
-/** Customer and vendor khata (F-25, F-26, F-28): cashier from the terminal, admin from the panel. */
+/**
+ * Customer and vendor khata (F-25, F-26, F-28, F-45): cashier from the terminal, admin from the panel.
+ */
 test.describe.configure({ mode: 'serial' });
 
 const balance = (scope: Page | Locator) => scope.locator('[data-balance-state]').first();
@@ -73,4 +77,36 @@ test('vendor purchases and payments keep the dues (F-26, D-20)', async ({ page }
   await addEntry(page, 'Make payment', '400', 'BANK_TRANSFER');
   await expect(balance(page)).toHaveText('Rs 600.00 we owe');
   await expect(page.locator('[data-entry-type="PURCHASE"]')).toHaveCount(1);
+});
+
+test('a vendor statement shows the month, the lifetime and downloads as CSV (F-45, E2E-22)', async ({
+  page,
+}) => {
+  await signInOnce(page, E2E_USERS.ledger, '/dashboard');
+  await page.getByRole('link', { name: 'Vendors' }).first().click();
+  await page.getByLabel('Search vendors').fill('Paper Supplier');
+  await page.getByRole('button', { name: 'Search' }).click();
+  await page.getByRole('button', { name: 'Open khata' }).click();
+  await page.getByRole('button', { name: 'Statement' }).click();
+
+  const statement = page.getByRole('dialog', { name: 'Statement: Paper Supplier' });
+  const figure = (label: string) => statement.getByText(label, { exact: true }).locator('..');
+  await expect(figure('Purchases')).toContainText('Rs 1,000.00');
+  await expect(figure('Payments made')).toContainText('Rs 400.00');
+  await expect(figure('Closing balance')).toContainText('Rs 600.00 we owe');
+  const rows = statement.locator('[data-entry-type]');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toHaveAttribute('data-entry-type', 'PURCHASE'); // oldest first
+
+  await statement.getByRole('button', { name: 'Previous month' }).click();
+  await expect(statement.getByText('No khata entries in this period.')).toBeVisible();
+  await statement.getByRole('button', { name: 'Lifetime' }).click();
+  await expect(rows).toHaveCount(2);
+
+  const saved = page.waitForEvent('download');
+  await statement.getByRole('button', { name: 'CSV' }).click();
+  const file = await saved;
+  expect(file.suggestedFilename()).toBe('Paper Supplier statement lifetime.csv');
+  const lines = (await readFile(await file.path(), 'utf8')).trim().split(/\r?\n/);
+  expect(lines.at(-1)).toMatch(/,Closing balance,,,,,600\.00$/);
 });

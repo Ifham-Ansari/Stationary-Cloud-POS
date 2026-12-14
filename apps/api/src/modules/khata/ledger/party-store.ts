@@ -1,5 +1,6 @@
 import type { DecimalLike } from '../../../common/graphql/scalars';
 import type { PaymentMethod } from '@pos/contracts';
+import type { BusinessDate, BusinessMonth } from '@pos/domain';
 
 /** Customers and vendors share one khata model (DATABASE.md §4.7–4.8); the store hides the table. */
 export type PartyKind = 'customer' | 'vendor';
@@ -59,11 +60,61 @@ export interface NewLedgerEntry {
   actorUserId: string | null;
 }
 
+/** One page of a connection: page size and the cursor after which it starts. */
+export interface PageRequest {
+  first: number;
+  after?: string | null | undefined;
+}
+
+/** A position in a ledger: the last row read, by `(created_at, id)`. */
+export interface EntryCursor {
+  createdAt: Date;
+  id: bigint;
+}
+
 /** One ledger page window: since (null = all, F-35), page size + 1 and the decoded cursor. */
 export interface LedgerWindow {
   since: Date | null;
   take: number;
-  cursor: { createdAt: Date; id: bigint } | null;
+  cursor: EntryCursor | null;
+}
+
+/**
+ * A statement's business dates, both inclusive (F-45); null bounds make the lifetime statement.
+ * `until` (a file's snapshot) leaves out entries posted after it, so totals and rows agree.
+ */
+export interface StatementRange {
+  from: BusinessDate | null;
+  to: BusinessDate | null;
+  until: EntryCursor | null;
+}
+
+/** A statement page: its range, page size + 1 and the decoded cursor (oldest first). */
+export interface StatementWindow extends StatementRange {
+  take: number;
+  cursor: EntryCursor | null;
+}
+
+/** SQL sums over the party's entries: balance before, raised and lowered within, balance after. */
+export interface StatementTotals {
+  opening: string;
+  raised: string;
+  lowered: string;
+  closing: string;
+  entryCount: number;
+}
+
+/** `customerStatement` / `vendorStatement` (API.md §6.1): money as exact decimal text. */
+export interface StatementSummary {
+  month: BusinessMonth | null;
+  from: BusinessDate | null;
+  /** The month's last day, or today's business date for the lifetime statement. */
+  to: BusinessDate;
+  openingBalance: string;
+  raised: string;
+  lowered: string;
+  closingBalance: string;
+  entryCount: number;
 }
 
 /**
@@ -92,4 +143,7 @@ export interface PartyStore<Row extends PartyRow, Data, Entry extends LedgerRow>
   findEntryByKey: (key: string) => Promise<{ requestHash: Uint8Array; partyId: string } | null>;
   listEntries: (partyId: string, window: LedgerWindow) => Promise<Entry[]>;
   countEntries: (partyId: string, since: Date | null) => Promise<number>;
+  /** Entries in the range, oldest first (F-45). */
+  listStatementEntries: (partyId: string, window: StatementWindow) => Promise<Entry[]>;
+  statementTotals: (partyId: string, range: StatementRange) => Promise<StatementTotals>;
 }

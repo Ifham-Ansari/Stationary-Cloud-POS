@@ -7,8 +7,8 @@ export const LIVE_QUERIES = {
   products: ['Products', 'TerminalProducts'],
   lowStock: ['LowStockCount', 'LowStockProducts'],
   settings: ['ShopSettings', 'AiKeyStatus'],
-  customerLedger: ['CustomerLedger'],
-  vendorLedger: ['VendorLedger'],
+  customerLedger: ['CustomerLedger', 'CustomerStatement', 'CustomerStatementEntries'],
+  vendorLedger: ['VendorLedger', 'VendorStatement', 'VendorStatementEntries'],
   dashboard: ['DashboardLive'],
 } as const satisfies Record<string, readonly string[]>;
 
@@ -24,5 +24,9 @@ export const LIST_ROOT_FIELDS: readonly string[] = [
   'vendors',
   'customerLedger',
   'vendorLedger',
+  'customerStatement',
+  'customerStatementEntries',
+  'vendorStatement',
+  'vendorStatementEntries',
   'orders',
 ];

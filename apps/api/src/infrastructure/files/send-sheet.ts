@@ -1,5 +1,6 @@
-import { writeCsv, writePdf, writeXlsx, type ExportSheet } from '../application/export-writers';
+import { writeCsv, writePdf, writeXlsx } from './sheet-writers';
 
+import type { ExportSheet } from './sheet';
 import type { ExportFormat } from '@pos/contracts';
 import type { Response } from 'express';
 
@@ -12,11 +13,11 @@ const CONTENT_TYPE: Readonly<Record<ExportFormat, string>> = {
 const WRITER = { csv: writeCsv, xlsx: writeXlsx, pdf: writePdf } as const;
 
 /** Streams a sheet as an attachment named `<name>.<format>` (never buffered whole, ADR-020). */
-export async function sendSheet(
+export async function sendSheet<Row>(
   res: Response,
   format: ExportFormat,
   name: string,
-  sheet: ExportSheet,
+  sheet: ExportSheet<Row>,
 ): Promise<void> {
   res.setHeader('Content-Type', CONTENT_TYPE[format]);
   res.setHeader('Content-Disposition', `attachment; filename="${name}.${format}"`);

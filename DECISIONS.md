@@ -677,6 +677,31 @@ exposed, and keep it out of source control. Existing admin staff management rema
 - **Still open:** the moderate advisories (below the CI gate) are ADR-040's `uuid` and `minimatch`, and seven
   for Next.js 16.4.3 (every version up to 16.4.4 is affected). Upgrading Next.js is a separate owner decision.
 
+### ADR-052 Khata statements are SQL sums plus keyset pages; file writers move to infrastructure (2026-12-12)
+
+- **Decision (D-32, F-45, Q45):** one shared engine serves customer and vendor statements
+  (`khata/ledger/statement-queries.service.ts`), through two new `PartyStore` methods. A period is a calendar
+  month of `business_date` or the lifetime. The totals are one aggregate per request
+  (`ledger/persistence/statement-totals.ts`, `sum … FILTER`): the balance brought forward is Σ amounts before
+  the month, the closing balance Σ up to its end, and raised and lowered the positive and negative entries
+  within. They rely on the khata invariant balance = Σ amounts (DATABASE.md §12), so they never sum a page.
+  The entries are keyset pages of ≤ 50, oldest first, with their own `CREATED_ASC` cursor; the existing index
+  `(party, created_at, id)` serves both directions, so no migration and no new index.
+- **Downloads:** `GET /v1/exports/customer-statement` and `vendor-statement` stream CSV or PDF in batches of 500,
+  behind `customers:read` / `vendors:read` (cashiers read khata, D-11), the `export` rate limit and an audit
+  row (period and format, no name). A file is a snapshot: rows and totals stop at the newest entry when the
+  download starts, so an entry posted meanwhile cannot make them disagree. The server's file name carries no
+  name (rule 10); the browser names the saved file after the party.
+- **No polling, minimal transfer:** the statement is read only while its dialog is open (`cache-and-network` on
+  open), and the balance events that refresh an open ledger also refresh an open statement (`LIVE_QUERIES`).
+  The pager's total is the statement's `entryCount`, so pages never run a COUNT.
+- **Shared code:** the CSV/XLSX/PDF writers move from `catalog-io` to `infrastructure/files/` (the home
+  REPOSITORY_STRUCTURE.md planned), generic over the row type, with optional summary lines under the PDF title
+  and DD/MM/YYYY dates in the PDF (Q24). Payment-method, balance and entry-type labels move from the web to
+  `@pos/domain` so the screens and the files use the same words (rule 4).
+- **Limitation:** the PDF's built-in Helvetica has no Urdu glyphs, so Urdu names and notes are blank there; the
+  CSV keeps them. Embedding an Urdu font would add a font file to the API image for one column.
+
 ## 3. Unresolved decisions (owner input needed; defaults apply until answered)
 
 | ID | Decision | Proposed default | Affects |

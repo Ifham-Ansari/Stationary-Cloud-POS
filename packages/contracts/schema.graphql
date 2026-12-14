@@ -500,6 +500,30 @@ type InventoryValue {
   sellingValue: Money!
 }
 
+type KhataStatement {
+  """opening + raised − lowered."""
+  closingBalance: Money!
+  entryCount: Int!
+
+  """Null for the lifetime."""
+  from: BusinessDate
+
+  """Σ entries that lowered it, as a positive amount."""
+  lowered: Money!
+
+  """YYYY-MM; null for the lifetime statement."""
+  month: String
+
+  """The balance before `from` (0 for the lifetime)."""
+  openingBalance: Money!
+
+  """Σ entries that raised the balance."""
+  raised: Money!
+
+  """The last day, or today for the lifetime."""
+  to: BusinessDate!
+}
+
 input LoginInput {
   password: String!
   username: String!
@@ -925,6 +949,24 @@ type Query {
     """Older than 90 days too (F-35)."""
     includeArchived: Boolean
   ): CustomerLedgerEntryConnection!
+
+  """A month's or the lifetime's totals (F-45)."""
+  customerStatement(
+    customerId: ID!
+
+    """Default: the current business month."""
+    period: StatementPeriodInput
+  ): KhataStatement!
+
+  """Oldest first (F-45)."""
+  customerStatementEntries(
+    after: String
+    customerId: ID!
+    first: Int! = 50
+
+    """Default: the current business month."""
+    period: StatementPeriodInput
+  ): CustomerLedgerEntryConnection!
   customers(after: String, filter: PartyFilter, first: Int! = 50): CustomerConnection!
   dashboard(date: BusinessDate): Dashboard!
 
@@ -970,6 +1012,23 @@ type Query {
 
     """Older than 90 days too (F-35)."""
     includeArchived: Boolean
+    vendorId: ID!
+  ): VendorLedgerEntryConnection!
+
+  """A month's or the lifetime's totals (F-45)."""
+  vendorStatement(
+    """Default: the current business month."""
+    period: StatementPeriodInput
+    vendorId: ID!
+  ): KhataStatement!
+
+  """Oldest first (F-45)."""
+  vendorStatementEntries(
+    after: String
+    first: Int! = 50
+
+    """Default: the current business month."""
+    period: StatementPeriodInput
     vendorId: ID!
   ): VendorLedgerEntryConnection!
   vendors(after: String, filter: PartyFilter, first: Int! = 50): VendorConnection!
@@ -1198,6 +1257,14 @@ type StaffUserConnection {
 input StaffUsersFilter {
   search: String
   status: UserStatus
+}
+
+input StatementPeriodInput {
+  """Every entry instead of one month."""
+  lifetime: Boolean
+
+  """A calendar month of business dates, YYYY-MM."""
+  month: String
 }
 
 type StockChangedEvent implements ShopEvent {

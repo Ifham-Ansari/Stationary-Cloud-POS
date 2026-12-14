@@ -3,6 +3,10 @@ import { Injectable } from '@nestjs/common';
 import { keysetOrderBy } from '../../../../common/pagination/keyset';
 import { TransactionalClient } from '../../../../infrastructure/prisma/transactional-client';
 import { LEDGER_ORDER, ledgerWhere, PARTY_SORT, partyWhere } from '../../ledger/party-where';
+import { statementTotals } from '../../ledger/persistence/statement-totals';
+import { STATEMENT_ORDER, statementWhere } from '../../ledger/statement-where';
+
+import { CUSTOMER_ENTRY_SELECT, withBillNumber, type CustomerEntryRow } from './customer-entries';
 
 import type {
   LedgerWindow,
@@ -10,6 +14,9 @@ import type {
   PartyContact,
   PartyFilter,
   PartyStore,
+  StatementRange,
+  StatementTotals,
+  StatementWindow,
 } from '../../ledger/party-store';
 import type { Prisma } from '@pos/database';
 
@@ -26,26 +33,6 @@ export const CUSTOMER_SELECT = {
 } as const satisfies Prisma.CustomerSelect;
 
 export type CustomerRow = Prisma.CustomerGetPayload<{ select: typeof CUSTOMER_SELECT }>;
-
-export const CUSTOMER_ENTRY_SELECT = {
-  id: true,
-  type: true,
-  amount: true,
-  balanceAfter: true,
-  paymentMethod: true,
-  note: true,
-  orderId: true,
-  refundId: true,
-  businessDate: true,
-  createdAt: true,
-  order: { select: { billNumber: true } },
-} as const satisfies Prisma.CustomerLedgerEntrySelect;
-
-/** A khata entry with the number of the bill it came from (null when it has none). */
-export type CustomerEntryRow = Omit<
-  Prisma.CustomerLedgerEntryGetPayload<{ select: typeof CUSTOMER_ENTRY_SELECT }>,
-  'order'
-> & { billNumber: string | null };
 
 /** `customers` and `customer_ledger_entries` (DATABASE.md §4.7–4.8) behind the shared khata store. */
 @Injectable()
@@ -134,7 +121,7 @@ export class CustomersRepository implements PartyStore<
       take: window.take,
       select: CUSTOMER_ENTRY_SELECT,
     });
-    return rows.map(({ order, ...row }) => ({ ...row, billNumber: order?.billNumber ?? null }));
+    return rows.map(withBillNumber);
   }
 
   async hasHistory(id: string): Promise<boolean> {
@@ -161,5 +148,23 @@ export class CustomersRepository implements PartyStore<
     return this.db.client.customerLedgerEntry.count({
       where: ledgerWhere('customerId', partyId, window),
     });
+  }
+
+  /** A statement page (F-45), oldest first, with each Udhaar bill's number. */
+  async listStatementEntries(
+    partyId: string,
+    window: StatementWindow,
+  ): Promise<CustomerEntryRow[]> {
+    const rows = await this.db.client.customerLedgerEntry.findMany({
+      where: statementWhere('customerId', partyId, window),
+      orderBy: [...STATEMENT_ORDER],
+      take: window.take,
+      select: CUSTOMER_ENTRY_SELECT,
+    });
+    return rows.map(withBillNumber);
+  }
+
+  statementTotals(partyId: string, range: StatementRange): Promise<StatementTotals> {
+    return statementTotals(this.db, this.kind, partyId, range);
   }
 }

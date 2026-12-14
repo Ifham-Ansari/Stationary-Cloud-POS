@@ -117,7 +117,7 @@ apps/api/
 │   │   ├── queue/         queue.module.ts · queue-runtime.ts (BullMQ started on Redis ready, ADR-040) · queue-names.ts · queue-connection.ts
 │   │   ├── ai/            groq.module.ts · groq.client.ts (model, timeout, one 5xx retry, error codes; ADR-041)
 │   │   ├── crypto/        crypto.module.ts · secret-box.ts (AES-256-GCM, nonce ‖ ciphertext ‖ tag) · secret-box.spec.ts
-│   │   ├── files/         csv-stream.ts · xlsx-stream.ts · pdf-table.ts · upload-limits.ts   # Phase 11
+│   │   ├── files/         sheet.ts (ExportColumn, ExportSheet, safeText) · sheet-writers.ts (streamed CSV, XLSX, PDF table) · send-sheet.ts (attachment headers + writer)   # ADR-052
 │   │   └── metrics/       metrics.module.ts · metrics.service.ts · metrics.controller.ts
 │   ├── modules/                       # one folder per business module (ARCHITECTURE.md §7.1)
 │   │   ├── auth/
@@ -156,8 +156,9 @@ apps/api/
 │   │   │   └── persistence/  orders.repository.ts · order-list.repository.ts · refunds.repository.ts · bill-counter.repository.ts
 │   │   ├── khata/            one module for both khatas (ADR-037)
 │   │   │   ├── khata.module.ts · index.ts (exports CustomersService for sales)
-│   │   │   ├── ledger/       ledger-posting.service.ts (balance + entry + event + audit) · party.service.ts · party-commands.service.ts · party-queries.service.ts · party-store.ts · party-where.ts · party-errors.ts · graphql/party.types.ts
-│   │   │   ├── customers/    graphql/ (customers.resolver.ts · customer-khata.resolver.ts · customer.types.ts) · application/customers.service.ts · persistence/customers.repository.ts
+│   │   │   ├── ledger/       ledger-posting.service.ts (balance + entry + event + audit) · party.service.ts · party-commands.service.ts · party-queries.service.ts · party-store.ts · party-where.ts · party-errors.ts · statement-queries.service.ts · statement-sheet.ts · statement-where.ts · persistence/statement-totals.ts ($queryRaw) · graphql/ (party.types.ts · statement.types.ts)   # statements: F-45, ADR-052
+│   │   │   ├── http/         statement-exports.controller.ts (customer and vendor statement downloads)
+│   │   │   ├── customers/    graphql/ (customers.resolver.ts · customer-khata.resolver.ts · customer.types.ts) · application/customers.service.ts · persistence/ (customers.repository.ts · customer-entries.ts, the entry select shared by the ledger and statements)
 │   │   │   └── vendors/      (same shape as customers/)
 │   │   ├── reporting/
 │   │   │   ├── reporting.module.ts · index.ts
@@ -171,10 +172,9 @@ apps/api/
 │   │   │   └── application/  ai-request.service.ts (limit, key, cache, audit) · ai-facts.service.ts · ai-reports.service.ts · ai-chat.service.ts · ai-tools.ts · prompt-builder.ts · ai-result-cache.ts   # ADR-041
 │   │   ├── catalog-io/
 │   │   │   ├── catalog-io.module.ts · index.ts
-│   │   │   ├── http/         imports.controller.ts · exports.controller.ts
-│   │   │   ├── http/         … · download.ts (attachment headers + writer)
+│   │   │   ├── http/         imports.controller.ts · exports.controller.ts   (writers in infrastructure/files)
 │   │   │   ├── graphql/      import-jobs.resolver.ts · import-job.types.ts (ImportJob, rows, import and bulk events)
-│   │   │   ├── application/  import-file.parser.ts · import-staging.service.ts · import-queue.ts · import-runner.service.ts · import-events.ts · import-queries.service.ts · import-template.ts · export-columns.ts · export-writers.ts
+│   │   │   ├── application/  import-file.parser.ts · import-staging.service.ts · import-queue.ts · import-runner.service.ts · import-events.ts · import-queries.service.ts · import-template.ts · export-columns.ts
 │   │   │   └── persistence/  import-jobs.repository.ts
 │   │   │   (product writes and export reads go through catalog's ProductImportService and ProductExportReader)
 │   │   ├── audit/
@@ -257,7 +257,7 @@ apps/web/
     │   ├── catalog/    components/ (ProductsScreen, ProductFilters, ProductList, ProductTable, ProductRowActions, ProductDialogs, ProductFormDialog, ProductFormFields, CloneProductDialog, RestockDialog, AdjustStockDialog, CategoriesScreen, CategoryGrid, CategoryCard, CategoryExportMenu, CategoryFormDialog, LowStockScreen, LowStockBadge) · hooks/(useProductForm, useProductActions, useArchiveToggle, useDeleteProduct, useCategoryOptions, useDeleteCategory) · graphql/(products|categories|inventory).documents.ts · product.ts (labels) · index.ts
     │   ├── terminal/   components/ (TerminalScreen, TerminalHeader, KhataButtons, PartyModal, RefundButton, ProductPicker, ProductSearchBar, CategoryChips, ProductCards, ProductTile, ProductRows, CartPanel, CartLineRow, PaymentDialog, TotalsSummary, DiscountField, ItemDiscountField, BillGstField, PaymentMethodPicker, ClientNameField, PendingSaleBanner, SaleCompleteDialog) · state/ (cart.types.ts, cart.reducer.ts, CartProvider.tsx, cart.storage.ts, cart-preview.ts, sale-input.ts, pending-sale.storage.ts) · hooks/ (useBarcodeScan, useCartProducts, useCartPreview, useCreateSale, useProductView, sale-sender.ts, sale-errors.ts) · graphql/(terminal|sale).documents.ts · index.ts
     │   ├── orders/     components/ (OrdersScreen, OrdersPanel, OrderFilters, OrdersTable, NewOrdersBanner, RefundDialog, RefundLinesTable) · hooks/ (useRefund, useReprint) · graphql/orders.documents.ts · order-labels.ts · index.ts
-    │   ├── customers/  components/ (CustomersPanel, CustomerKhataPanel, UdhaarCustomerPicker) · hooks/(useCustomerKhata, useDeleteCustomer) · graphql/customers.documents.ts · customer-labels.ts · index.ts
+    │   ├── customers/  components/ (CustomersPanel, CustomerKhataPanel, CustomerStatement, UdhaarCustomerPicker) · hooks/(useCustomerKhata, useDeleteCustomer) · graphql/customers.documents.ts · customer-labels.ts · index.ts
     │   ├── vendors/    (same shape as customers/, without the Udhaar picker)
     │   ├── dashboard/  components/ (DashboardScreen, StatTile, StatTiles, SummaryCards, DashboardHistory (lazy chunk), MonthlySalesCard, ProductFilter, ProductRanking) · graphql/dashboard.documents.ts · dashboard-labels.ts · index.ts
     │   ├── ai/         components/ (AiHomeScreen, AiFeatureScreen, AiAnswerCard, AiReportPrint (A4), AiChatScreen, ChatConversation, AiKeyNotice, LanguagePicker, PeriodPickers, AiResultView, AiMarkdown (sanitised)) · hooks/ (useAiRequest, useAiFeature, useAiChat) · lib/ (ai-features.ts, chat-history.ts) · graphql/ai.documents.ts · index.ts
@@ -268,7 +268,7 @@ apps/web/
     ├── components/                   # feature-agnostic UI, never imports features/
     │   ├── ui/         # shadcn primitives: button, input, select, dialog, table, badge, card, dropdown-menu, command, popover, skeleton, tabs, checkbox, label, form, sonner, alert, tooltip
     │   ├── data/       CursorPager.tsx (pages + connection) · EmptyState.tsx · DataTable.tsx · TableSkeleton.tsx · SearchInput.tsx · ArchivedToggle.tsx
-    │   ├── ledger/     PartyPanelHeader · PartyListView · PartyTable · PartyLedgerView · LedgerTable · KhataActions · KhataEntryDialog · PartyFormDialog · ArchiveConfirm · BalanceText · khata-labels.ts · usePartyList.ts · usePartyDeletion.ts   # shared by customers + vendors
+    │   ├── ledger/     PartyPanelHeader · PartyListView · PartyTable · PartyLedgerView · LedgerTable · KhataActions · KhataEntryDialog · PartyFormDialog · ArchiveConfirm · BalanceText · StatementButton · StatementView · StatementPeriodPicker · useStatementPeriod.ts · khata-labels.ts (labels from @pos/domain) · usePartyList.ts · usePartyDeletion.ts   # shared by customers + vendors
     │   ├── receipt/    ReceiptBody.tsx · ReceiptPrint.tsx (print-only portal; terminal and order-history reprint)
     │   ├── charts/     ColumnChart.tsx · RankedBars.tsx · ChartTable.tsx · chart-scale.ts (validated palette tokens, ADR-039)
     │   ├── layout/     AdminShell.tsx (sidebar + nav links; account menu passed in) · BrandMark.tsx · PageHeader.tsx · ThemeToggle.tsx · ConnectionBanner.tsx (with realtime)
@@ -314,13 +314,14 @@ packages/domain/      package.json · tsup.config.ts · tsconfig.json
        refunds/    calculate-refund.ts · refund.types.ts
        units/      pieces.ts
        stock/      low-stock.ts
-       time/       business-date.ts (Intl-based; no date library) · format-date.ts
+       khata/      ledger.ts (balance state) · labels.ts (entry, method, balance and statement labels; screens and files)
+       time/       business-date.ts (Intl-based; no date library) · business-month.ts (statement months, F-45) · format-date.ts
        numbering/  bill-number.ts
        text/       normalize.ts (name keys, phone digits)
 packages/validation/  package.json · tsup.config.ts · tsconfig.json
   src/ index.ts · common.ts · pagination.schemas.ts · auth.schemas.ts · staff.schemas.ts · settings.schemas.ts
        category.schemas.ts · product.schemas.ts · inventory.schemas.ts · sale.schemas.ts · refund.schemas.ts
-       customer.schemas.ts · vendor.schemas.ts · ai.schemas.ts · import.schemas.ts
+       customer.schemas.ts · vendor.schemas.ts · statement.schemas.ts (F-45) · ai.schemas.ts · import.schemas.ts
 packages/database/    package.json · prisma.config.ts · tsconfig.json
   prisma/schema/   base.prisma · auth.prisma · catalog.prisma · sales.prisma · khata.prisma · system.prisma
   prisma/migrations/<timestamp>_<name>/migration.sql

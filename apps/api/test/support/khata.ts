@@ -87,3 +87,54 @@ export async function createCustomer(
 export function entryInput(fields: Record<string, unknown>): Record<string, unknown> {
   return { idempotencyKey: randomUUID(), ...fields };
 }
+
+const PERIOD_VARS = '$period: StatementPeriodInput';
+const STATEMENT_FIELDS = 'month from to openingBalance raised lowered closingBalance entryCount';
+
+export const CUSTOMER_STATEMENT = `query S($customerId: ID!, ${PERIOD_VARS}) {
+  customerStatement(customerId: $customerId, period: $period) { ${STATEMENT_FIELDS} }
+}`;
+
+export const CUSTOMER_STATEMENT_ENTRIES = `query E($customerId: ID!, ${PERIOD_VARS}, $after: String) {
+  customerStatementEntries(customerId: $customerId, period: $period, after: $after) {
+    nodes { ${ENTRY_FIELDS} billNumber } pageInfo { hasNextPage endCursor } totalCount
+  }
+}`;
+
+export const VENDOR_STATEMENT = `query S($vendorId: ID!, ${PERIOD_VARS}) {
+  vendorStatement(vendorId: $vendorId, period: $period) { ${STATEMENT_FIELDS} }
+}`;
+
+export interface StatementNode {
+  month: string | null;
+  from: string | null;
+  to: string;
+  openingBalance: string;
+  raised: string;
+  lowered: string;
+  closingBalance: string;
+  entryCount: number;
+}
+
+/** A seeded khata row on a chosen business date (statements group by business date, D-32). */
+export interface SeedEntry {
+  date: string;
+  type: 'MANUAL_CREDIT' | 'PAYMENT';
+  amount: string;
+  balanceAfter: string;
+  paymentMethod?: 'CASH' | 'EASYPAISA';
+  note?: string;
+}
+
+export function seededEntry(customerId: string, entry: SeedEntry, minute: number) {
+  return {
+    customerId,
+    type: entry.type,
+    amount: entry.amount,
+    balanceAfter: entry.balanceAfter,
+    paymentMethod: entry.paymentMethod ?? null,
+    note: entry.note ?? null,
+    businessDate: new Date(`${entry.date}T00:00:00Z`),
+    createdAt: new Date(`${entry.date}T09:${String(minute).padStart(2, '0')}:00Z`),
+  };
+}

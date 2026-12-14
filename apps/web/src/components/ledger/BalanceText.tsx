@@ -1,4 +1,4 @@
-import { balanceState, formatRs } from '@pos/domain';
+import { balanceState, balanceText } from '@pos/domain';
 
 import { cn } from '@/lib/cn';
 
@@ -14,7 +14,7 @@ export function BalanceText({
   labels: BalanceLabels;
   className?: string;
 }) {
-  const { state, magnitude } = balanceState(balance);
+  const { state } = balanceState(balance);
   return (
     <span
       data-balance-state={state}
@@ -26,7 +26,7 @@ export function BalanceText({
         className,
       )}
     >
-      {state === 'settled' ? labels.settled : `${formatRs(magnitude)} ${labels[state]}`}
+      {balanceText(balance, labels)}
     </span>
   );
 }

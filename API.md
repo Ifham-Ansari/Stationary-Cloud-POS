@@ -208,7 +208,9 @@ record of a permitted type. IDs are validated as UUIDs, so malformed ids never r
 | `customers(filter: { search, withBalanceOnly, includeArchived }, first, after)` | customers:read | `CustomerConnection`; search matches name or phone digits |
 | `customer(id)` | customers:read | `Customer` |
 | `customerLedger(customerId, includeArchived, first, after)` | customers:read | `CustomerLedgerEntryConnection`, newest first; `orderId` and `billNumber` name the bill of a credit sale, which `orderReceipt` regenerates (F-40) |
-| `vendors(…)`, `vendor(id)`, `vendorLedger(…)` | vendors:read | Same shapes as customers |
+| `customerStatement(customerId, period: { month, lifetime })` | customers:read | `KhataStatement` (F-45, D-32): `month` (YYYY-MM, null for the lifetime), `from`, `to`, `openingBalance`, `raised`, `lowered`, `closingBalance`, `entryCount`, all SQL sums over the party's every entry. No period means the current business month; a month and `lifetime` together are `BAD_USER_INPUT`; a missing customer is `NOT_FOUND`. Archived customers included |
+| `customerStatementEntries(customerId, period, first, after)` | customers:read | `CustomerLedgerEntryConnection` of that period, **oldest first** (its own cursors; a ledger cursor is `BAD_CURSOR`). The 90-day window does not apply |
+| `vendors(…)`, `vendor(id)`, `vendorLedger(…)`, `vendorStatement(…)`, `vendorStatementEntries(…)` | vendors:read | Same shapes as customers |
 | `dashboard(date: BusinessDate)` | dashboard:read | `Dashboard` (§6.3) |
 | `importJob(id)` | catalog:import | `ImportJob` |
 | `importJobRows(jobId, status, first, after)` | catalog:import | `ImportJobRowConnection` |
@@ -405,12 +407,14 @@ send `X-POS-CSRF: 1` (forces a preflight).
 | `GET /v1/imports/:jobId/errors.csv` | catalog:import | Failed rows with messages (streamed) |
 | `GET /v1/exports/products?format=csv\|xlsx\|pdf&categoryId=&includeArchived=` | catalog:export | Streamed file, read in keyset batches of 500; its Category column names each product's category |
 | `GET /v1/exports/low-stock?format=csv\|pdf&categoryId=` | catalog:export | Streamed file, stock order; `categoryId` narrows it to that category's low-stock products (F-43, D-30) |
+| `GET /v1/exports/customer-statement?customerId=&format=csv\|pdf&month=YYYY-MM\|lifetime=true` | customers:read | A khata statement (F-45, D-32): the balance brought forward, the entries oldest first and the closing balance, read in keyset batches of 500 as of the moment the download starts. Without `month` or `lifetime`, the current month. Audited as `customer.statementExported` (period and format only); the file is named `customer-statement-<month\|lifetime>`, never after the customer |
+| `GET /v1/exports/vendor-statement?vendorId=&format=csv\|pdf&month=\|lifetime=true` | vendors:read | The same for a vendor (`vendor.statementExported`) |
 | `GET /health/live` | public | `200` if the process runs; touches **neither** DB nor Redis |
 | `GET /health/ready` | public | `200` if Postgres answers `SELECT 1`; reports Redis as `degraded` but stays `200` (SYSTEM_DESIGN.md §6.5) |
 | `GET /metrics` | `Authorization: Bearer $METRICS_TOKEN` | Prometheus text format |
 
-Exports are explicit, user-triggered, rate-limited file downloads. They are the only operations that read
-whole tables, and they do so in bounded batches.
+Exports are explicit, user-triggered, rate-limited file downloads (statements share the `export` bucket). They
+are the only operations that read whole tables or a whole khata, and they do so in bounded batches.
 
 ---
 

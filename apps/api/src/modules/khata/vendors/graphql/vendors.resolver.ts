@@ -6,6 +6,7 @@ import { RequirePermission } from '../../../../common/auth/access-policy';
 import { CurrentViewer } from '../../../../common/auth/current-viewer.decorator';
 import { ZodValidationPipe } from '../../../../common/validation/zod-validation.pipe';
 import { PartiesArgs } from '../../ledger/graphql/party.types';
+import { KhataStatement } from '../../ledger/graphql/statement.types';
 import { VendorsService } from '../application/vendors.service';
 
 import * as types from './vendor.types';
@@ -41,6 +42,23 @@ export class VendorsResolver {
     @Args(new ZodValidationPipe(schemas.vendorLedgerArgsSchema)) args: types.VendorLedgerArgs,
   ): Promise<ConnectionValue<types.VendorLedgerEntry>> {
     return this.service.ledger(args.vendorId, args);
+  }
+
+  @Query(() => KhataStatement, { description: "A month's or the lifetime's totals (F-45)." })
+  @RequirePermission('vendors:read')
+  vendorStatement(
+    @Args(new ZodValidationPipe(schemas.vendorStatementArgsSchema)) args: types.VendorStatementArgs,
+  ): Promise<KhataStatement> {
+    return this.service.statement(args.vendorId, args.period);
+  }
+
+  @Query(() => types.VendorLedgerEntryConnection, { description: 'Oldest first (F-45).' })
+  @RequirePermission('vendors:read')
+  vendorStatementEntries(
+    @Args(new ZodValidationPipe(schemas.vendorStatementEntriesArgsSchema))
+    args: types.VendorStatementEntriesArgs,
+  ): Promise<ConnectionValue<types.VendorLedgerEntry>> {
+    return this.service.statementEntries(args.vendorId, args.period, args);
   }
 
   @Mutation(() => types.Vendor)

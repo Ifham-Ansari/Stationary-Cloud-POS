@@ -24,7 +24,7 @@ function describe(entry: LedgerEntry): string {
   return parts.filter((part) => part !== null && part !== '').join(' · ') || '—';
 }
 
-/** Khata rows, newest first, with the running balance (FEATURES.md §3.9 `#20`). */
+/** Khata rows with the running balance: newest first in the ledger (FEATURES.md §3.9 `#20`), oldest first in statements (F-45). */
 export function LedgerTable({
   entries,
   typeLabels,

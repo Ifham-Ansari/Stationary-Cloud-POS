@@ -11,12 +11,11 @@ import { RequirePermission } from '../../../common/auth/access-policy';
 import { CurrentViewer } from '../../../common/auth/current-viewer.decorator';
 import { ClockService } from '../../../common/time/clock.service';
 import { ZodValidationPipe } from '../../../common/validation/zod-validation.pipe';
+import { sendSheet } from '../../../infrastructure/files/send-sheet';
 import { RateLimiterService } from '../../../infrastructure/rate-limit/rate-limiter.service';
 import { AuditService } from '../../audit';
 import { ProductExportReader } from '../../catalog';
 import { LOW_STOCK_COLUMNS, PRODUCT_COLUMNS } from '../application/export-columns';
-
-import { sendSheet } from './download';
 
 import type { Principal } from '../../../common/auth/principal';
 import type { Response } from 'express';

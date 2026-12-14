@@ -88,6 +88,7 @@ deadline. No real customer data: factories generate fake names and phone numbers
 | FIN-29 | Flat overall discount above what item discounts left | Refused; the exact amount is accepted |
 | FIN-30 | A bill fully discounted on its items, with a percentage overall | Nothing to allocate; total 0.00 |
 | FIN-31 | A bill with a client name; the same key again; the same key with another name; a blank name | Stored trimmed and on the receipt and reprint; replayed; `IDEMPOTENCY_KEY_REUSED`; a blank one stores NULL and hashes exactly as a bill without the field (F-44, ADR-050). Never in an event |
+| FIN-32 | Khata statements over seeded business dates: a month, the lifetime, an empty month, an archived party; a CSV download of a month (F-45) | Balance brought forward = Σ before the month, closing = Σ up to its end, raised/lowered = Σ of the positive/negative entries; lifetime closing = the balance; the CSV opens and closes on those balances; downloads audited with period and format only |
 
 ---
 
@@ -104,6 +105,7 @@ deadline. No real customer data: factories generate fake names and phone numbers
 | PAG-07 | `totalCount` not selected / selected | COUNT query absent / present (query counter) |
 | PAG-08 | Orders and ledgers default window | Last 90 days; `includeArchived` returns older rows |
 | PAG-09 | Table-driven over **every** connection in `schema.graphql` | PAG-01, 02, 04 hold for each (generated test) |
+| PAG-10 | A statement month of 60 entries, walked page by page; a ledger cursor given to a statement (F-45) | 50 / 10 oldest first, no duplicates; total = `entryCount`; `BAD_CURSOR` |
 
 ---
 
@@ -203,6 +205,7 @@ deadline. No real customer data: factories generate fake names and phone numbers
 | E2E-19 | Customers: one with no history is deleted; a cashier sees no Delete button (F-41) |
 | E2E-20 | Staff: an unused account is deleted; deleting your own account is refused (F-41) |
 | E2E-21 | Payment: a client name typed at payment is on the printed receipt and on its reprint from Order History (F-44; in `counter-tools.spec`, on the shared pages) |
+| E2E-22 | A vendor's Statement: the month's figures and entries oldest first, an empty previous month, the lifetime, and its CSV download (F-45; in `khata.spec`) |
 
 The suite shares two per-IP limits from one machine: `login-ip` (30 per 15 minutes) and `ws-connect` (30 per
 minute). New specs reuse sessions with `signInOnce` and move between pages by link, because each page load opens
