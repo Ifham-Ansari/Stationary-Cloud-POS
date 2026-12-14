@@ -37,7 +37,7 @@ only if every dependent package supports it; rejected majors are recorded below 
 | Database | PostgreSQL | 17 (local 17.11) | Same major as Neon production |
 | Cache / broker | Redis Open Source | 8 (local 8.10.3) | — |
 | Jobs | bullmq | 6.5.1 | `noeviction` Redis. **`@nestjs/bullmq` dropped** (ADR-040): its workers wait forever to connect and to close while Redis is down. 6.5.3 skipped: under 24 h old at install |
-| Import / export files | exceljs / csv-parse / csv-stringify / pdfkit | 4.4.0 / 7.0.3 / 6.9.0 / 0.20.2 | exceljs carries two moderate transitive advisories, accepted in ADR-040 |
+| Import / export files | exceljs / csv-parse / csv-stringify / pdfkit | 4.4.0 / 7.0.3 / 6.9.0 / 0.20.2 | exceljs carries two moderate transitive advisories, accepted in ADR-040; its `unzipper` is overridden to 0.12.5 (ADR-053) |
 | AI provider client | groq-sdk | 1.6.0 | No dependencies; called through `infrastructure/ai/groq.client.ts` only (ADR-041) |
 | AI answer rendering | react-markdown / remark-gfm | 10.1.0 / 4.0.1 | Raw HTML skipped, links and images not rendered (ADR-041) |
 | Transactions | nestjs-cls / @nestjs-cls/transactional / adapter-prisma | 7.0.2 / 4.0.2 / 2.0.2 | — |
@@ -701,6 +701,20 @@ exposed, and keep it out of source control. Existing admin staff management rema
   `@pos/domain` so the screens and the files use the same words (rule 4).
 - **Limitation:** the PDF's built-in Helvetica has no Urdu glyphs, so Urdu names and notes are blank there; the
   CSV keeps them. Embedding an Urdu font would add a font file to the API image for one column.
+
+### ADR-053 `unzipper` override for exceljs (2026-12-14)
+
+- **Context:** CI's `audit` job failed on GHSA-2756-j7rr-9464 (high, Zip Slip path check bypass) in `unzipper`
+  ≤ 0.12.4, fixed in 0.12.5. `exceljs` 4.4.0, the latest release, pins `unzipper` `^0.10.11`, so a lockfile
+  refresh cannot reach the fix.
+- **Decision:** the ADR-051 pattern: `'unzipper@<0.12.5': 0.12.5` in `pnpm-workspace.yaml`. This crosses a 0.x
+  minor, so it was checked: only `ExcelJS.stream.xlsx.WorkbookReader` uses `unzipper`, and this project never
+  calls it (imports read with `workbook.xlsx.load`, which uses JSZip; exports use the streaming writer, which
+  uses archiver). `exceljs` still loads `unzipper` at import, so a workbook was written with the streaming
+  writer and read back with both `xlsx.load` and `WorkbookReader` on 0.12.5; the catalog-io unit tests, the
+  import, export and statement-file integration tests and a frozen install of `turbo prune @pos/api` pass. The
+  override also drops the old 0.10 tree (`fstream`, `binary` and an `es-abstract` polyfill chain, 72 packages).
+  Remove it once `exceljs` depends on `unzipper` ≥ 0.12.5.
 
 ## 3. Unresolved decisions (owner input needed; defaults apply until answered)
 

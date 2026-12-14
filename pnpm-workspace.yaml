@@ -27,6 +27,9 @@ overrides:
   'effect@<3.22.1': 3.22.6
   # GHSA-37g9-w4hg-h9qr (high), pinned at 8.22.0 by @nestjs/graphql 14.1.0.
   'ws@>=8.0.0 <8.23.0': 8.23.1
+  # GHSA-2756-j7rr-9464 (high), pinned at ^0.10.11 by exceljs 4.4.0 (the latest exceljs). Only
+  # ExcelJS.stream.xlsx.WorkbookReader uses it, which this project never calls (ADR-053).
+  'unzipper@<0.12.5': 0.12.5
 
 # pnpm's minimum-release-age gate: these exact versions are the ones compatible with NestJS 12
 # (DECISIONS.md §1); they were reviewed and pinned at Phase 4.
