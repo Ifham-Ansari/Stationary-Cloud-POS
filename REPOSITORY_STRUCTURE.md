@@ -365,7 +365,7 @@ e2e/   package.json · playwright.config.ts
          counter-tools.spec.ts (E2E-15, 16, 17) · delete.spec.ts (E2E-18, 19, 20)
          dashboard.spec.ts (E2E-13) · import.spec.ts (E2E-12) · ai.spec.ts (E2E-14) · network.spec.ts (NET-04, NET-05) · security-headers.spec.ts (STG-03, local part)
   fixtures/ users.ts · auth.fixture.ts · catalog.fixture.ts · billing.fixture.ts (print stub, counters) · network.fixture.ts (request meter, CDP load bytes)
-            realtime.fixture.ts (the Groq stub is `@pos/testkit` groq-stub, started by `scripts/start-api.ts` on port 4199)
+            realtime.fixture.ts · rate-limits.fixture.ts (the Groq stub is `@pos/testkit` groq-stub, started by `scripts/start-api.ts` on port 4199)
   scripts/ start-api.ts (fresh e2e database, seeded users, built API on :4100)
 
 scripts/  package.json · tsconfig.json · vitest.config.ts

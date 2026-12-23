@@ -772,6 +772,19 @@ exposed, and keep it out of source control. Existing admin staff management rema
   `@nestjs/graphql` pins `es-toolkit`; `vite` and `parse5` come from the test tools. Drop each entry once its
   parents ship the fix. The `quality` job checks out the full history (`fetch-depth: 0`).
 
+### ADR-056 Test launchers never see the shop databases; the e2e suite resets its shared per-IP limits (2026-12-23)
+
+- **Test isolation:** the e2e and perf launchers load `apps/api/.env` and used to override only `DATABASE_URL`.
+  Since ADR-054 a `SHOP1_DATABASE_URL` in that file wins, so a local e2e run on 2026-12-23 reached the real shop
+  databases (refused sign-ins for unknown `e2e.*` users, each writing an `auth.loginFailed` audit row to shop1).
+  Both now build the API's environment with `singleDatabaseEnv` (`@pos/testkit`): it blanks every `SHOPn_*`
+  variable and refuses a non-local database. The integration tests were never affected (they build their own
+  environment).
+- **Shared limits:** every e2e test comes from 127.0.0.1, and the suite had grown past `login-ip` (30 per 15
+  minutes) and `ws-connect` (30 per minute), so the last sign-in (F-03) and the dashboard test (E2E-13) failed in
+  full runs and passed alone. The sign-in fixture now clears those two counters in the local test Redis. The
+  limits are unchanged, and the per-username limit still applies in the suite.
+
 ## 3. Unresolved decisions (owner input needed; defaults apply until answered)
 
 | ID | Decision | Proposed default | Affects |
