@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 import { DEFAULT_BUSINESS_TIMEZONE } from '@pos/contracts';
 
+import { DEFAULT_SHOP, shopDatabaseUrl, shopEnvNames } from '../infrastructure/prisma/shops';
+
 /** Every environment variable the API reads (DEPLOYMENT.md §4.1). */
 
 function hasProtocol(protocols: readonly string[]) {
@@ -23,6 +25,16 @@ function isTimeZone(value: string): boolean {
   }
 }
 
+const postgresUrl = z.string().refine(hasProtocol(['postgres:', 'postgresql:']), {
+  error: 'must be a postgresql:// URL',
+});
+
+/** Unset and empty both mean "no database" (hosting dashboards may save an empty value). */
+const optionalPostgresUrl = z.preprocess(
+  (value) => (value === '' ? undefined : value),
+  postgresUrl.optional(),
+);
+
 const booleanString = z.enum(['true', 'false']).transform((value) => value === 'true');
 
 export const envSchema = z
@@ -30,9 +42,11 @@ export const envSchema = z
     NODE_ENV: z.enum(['development', 'test', 'staging', 'production']).default('development'),
     APP_VERSION: z.string().min(1).default('dev'),
     PORT: z.coerce.number().int().min(1).max(65_535).default(4001),
-    DATABASE_URL: z.string().refine(hasProtocol(['postgres:', 'postgresql:']), {
-      error: 'must be a postgresql:// URL',
-    }),
+    /** Shop1's pooled URL before multi-shop; still used while SHOP1_DATABASE_URL is unset. */
+    DATABASE_URL: optionalPostgresUrl,
+    /** One pooled URL per shop (ADR-054); a shop without one is not served. */
+    SHOP1_DATABASE_URL: optionalPostgresUrl,
+    SHOP2_DATABASE_URL: optionalPostgresUrl,
     DB_POOL_MAX: z.coerce.number().int().min(1).max(50).default(10),
     REDIS_URL: z
       .string()
@@ -67,6 +81,13 @@ export const envSchema = z
     METRICS_TOKEN: z.string().min(32, { error: 'must be at least 32 characters' }).optional(),
   })
   .superRefine((env, ctx) => {
+    if (shopDatabaseUrl(DEFAULT_SHOP, env) === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: [shopEnvNames(DEFAULT_SHOP).pooled],
+        message: 'is required (or DATABASE_URL)',
+      });
+    }
     if (env.NODE_ENV === 'production' && env.METRICS_TOKEN === undefined) {
       ctx.addIssue({
         code: 'custom',

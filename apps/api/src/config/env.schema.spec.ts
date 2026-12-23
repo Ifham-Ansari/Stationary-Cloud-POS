@@ -37,6 +37,24 @@ describe('loadConfig', () => {
     expect(attempt).not.toThrow(/secret-db-pass/);
   });
 
+  it('needs a shop1 database: SHOP1_DATABASE_URL, or DATABASE_URL until it is set (ADR-054)', () => {
+    const { DATABASE_URL: legacy, ...withoutDatabase } = valid;
+    expect(() => loadConfig(withoutDatabase)).toThrow(/SHOP1_DATABASE_URL is required/);
+    expect(() => loadConfig({ ...withoutDatabase, SHOP2_DATABASE_URL: legacy })).toThrow(
+      /SHOP1_DATABASE_URL/,
+    );
+    const both = loadConfig({
+      ...withoutDatabase,
+      SHOP1_DATABASE_URL: legacy,
+      SHOP2_DATABASE_URL: '',
+    });
+    expect(both.SHOP1_DATABASE_URL).toBe(legacy);
+    expect(both.SHOP2_DATABASE_URL).toBeUndefined();
+    expect(() => loadConfig({ ...valid, SHOP2_DATABASE_URL: 'mysql://h/db' })).toThrow(
+      /SHOP2_DATABASE_URL/,
+    );
+  });
+
   it('requires a metrics token in production', () => {
     expect(() => loadConfig({ ...valid, NODE_ENV: 'production' })).toThrow(/METRICS_TOKEN/);
     const token = 'x'.repeat(32);

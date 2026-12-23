@@ -15,31 +15,26 @@ export class AppError extends Error {
   }
 }
 
+/** Every code that is not a plain 400 (bad input). */
+const HTTP_STATUS: Partial<Record<ErrorCode, number>> = {
+  UNAUTHENTICATED: 401,
+  FORBIDDEN: 403,
+  PASSWORD_CHANGE_REQUIRED: 403,
+  NOT_FOUND: 404,
+  RATE_LIMITED: 429,
+  INTERNAL_SERVER_ERROR: 500,
+  AI_UNAVAILABLE: 503,
+  CONFLICT: 409,
+  IDEMPOTENCY_KEY_REUSED: 409,
+  PRICE_CHANGED: 409,
+  QUOTE_MISMATCH: 409,
+  REFUND_EXCEEDS_REMAINING: 409,
+  BALANCE_NOT_ZERO: 409,
+  HAS_HISTORY: 409,
+  LAST_ADMIN: 409,
+};
+
 /** HTTP status for REST responses carrying an error code. */
 export function httpStatusFor(code: ErrorCode): number {
-  switch (code) {
-    case 'UNAUTHENTICATED':
-      return 401;
-    case 'FORBIDDEN':
-      return 403;
-    case 'NOT_FOUND':
-      return 404;
-    case 'RATE_LIMITED':
-      return 429;
-    case 'INTERNAL_SERVER_ERROR':
-      return 500;
-    case 'AI_UNAVAILABLE':
-      return 503;
-    case 'CONFLICT':
-    case 'IDEMPOTENCY_KEY_REUSED':
-    case 'PRICE_CHANGED':
-    case 'QUOTE_MISMATCH':
-    case 'REFUND_EXCEEDS_REMAINING':
-    case 'BALANCE_NOT_ZERO':
-    case 'HAS_HISTORY':
-    case 'LAST_ADMIN':
-      return 409;
-    default:
-      return 400;
-  }
+  return HTTP_STATUS[code] ?? 400;
 }

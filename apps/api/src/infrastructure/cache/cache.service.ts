@@ -1,12 +1,15 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 
 import { MetricsService } from '../metrics/metrics.service';
+import { ShopContext } from '../prisma/shop-context';
+import { ShopDatabases } from '../prisma/shop-databases';
 import { RedisStatus } from '../redis/redis-status';
 import { REDIS_CLIENT } from '../redis/redis.clients';
 
 import { CACHE_FAMILIES, CacheKeys, type CacheFamily } from './cache-keys';
 import { SingleFlight } from './single-flight';
 
+import type { ShopKey } from '../prisma/shops';
 import type { Redis } from 'ioredis';
 
 const ENVELOPE_SCHEMA = 1;
@@ -19,21 +22,33 @@ function jitteredTtl(seconds: number): number {
 /**
  * Cache-aside over Redis (SYSTEM_DESIGN.md §6.3). Every Redis failure degrades to "not cached":
  * reads call the loader, writes are skipped. Never used for stock, prices, orders or ledgers.
+ * Reference data belongs to the current shop (ADR-054): its keys and generations are per shop.
  */
 @Injectable()
 export class CacheService {
   private readonly logger = new Logger(CacheService.name);
   private readonly flights = new SingleFlight();
-  /** Families whose generation bump failed: bypassed here until a bump succeeds (§6.5). */
-  private readonly pendingBumps = new Set<CacheFamily>();
+  /** `shop:family` pairs whose generation bump failed: bypassed until a bump succeeds (§6.5). */
+  private readonly pendingBumps = new Set<string>();
 
   constructor(
     @Inject(REDIS_CLIENT.cache) private readonly redis: Redis,
     private readonly metrics: MetricsService,
+    private readonly shops: ShopContext,
+    databases: ShopDatabases,
     status: RedisStatus,
   ) {
-    // Invalidations may have been missed while Redis was unreachable: start every family fresh.
-    status.onReady('cache', () => this.invalidate(CACHE_FAMILIES), { reconnectOnly: true });
+    // Invalidations may have been missed while Redis was unreachable: start every family fresh,
+    // in every shop (Redis only: no database is touched).
+    status.onReady(
+      'cache',
+      async () => {
+        for (const shop of databases.shops) {
+          await this.invalidate(CACHE_FAMILIES, shop);
+        }
+      },
+      { reconnectOnly: true },
+    );
   }
 
   async getOrLoad<T>(
@@ -42,18 +57,19 @@ export class CacheService {
     ttlSeconds: number,
     loader: () => Promise<T>,
   ): Promise<T> {
-    if (this.pendingBumps.has(family) && !(await this.bump(family))) {
+    const shop = this.shops.require();
+    if (this.pendingBumps.has(`${shop}:${family}`) && !(await this.bump(shop, family))) {
       this.metrics.cacheRequests.inc({ family, result: 'bypass' });
       return loader();
     }
     const generation = await this.attempt(async () =>
-      Number((await this.redis.get(CacheKeys.generation(family))) ?? 0),
+      Number((await this.redis.get(CacheKeys.generation(shop, family))) ?? 0),
     );
     if (generation === undefined) {
       this.metrics.cacheRequests.inc({ family, result: 'bypass' });
       return loader();
     }
-    const key = CacheKeys.reference(family, generation, variant);
+    const key = CacheKeys.reference(shop, family, generation, variant);
     const cached = await this.attempt(() => this.redis.get(key));
     const decoded = typeof cached === 'string' ? decode(cached) : undefined;
     if (decoded !== undefined) {
@@ -72,21 +88,24 @@ export class CacheService {
     });
   }
 
-  /** Bumps each family's generation; old entries become unreachable and expire by TTL. */
-  async invalidate(families: readonly CacheFamily[]): Promise<void> {
+  /** Bumps each family's generation in one shop (default: the current one); old entries expire. */
+  async invalidate(
+    families: readonly CacheFamily[],
+    shop: ShopKey = this.shops.require(),
+  ): Promise<void> {
     for (const family of families) {
-      await this.bump(family);
+      await this.bump(shop, family);
     }
   }
 
   /** INCR a generation. On failure this instance stops serving the family until a retry succeeds. */
-  private async bump(family: CacheFamily): Promise<boolean> {
+  private async bump(shop: ShopKey, family: CacheFamily): Promise<boolean> {
     const bumped =
-      (await this.attempt(() => this.redis.incr(CacheKeys.generation(family)))) !== undefined;
+      (await this.attempt(() => this.redis.incr(CacheKeys.generation(shop, family)))) !== undefined;
     if (bumped) {
-      this.pendingBumps.delete(family);
+      this.pendingBumps.delete(`${shop}:${family}`);
     } else {
-      this.pendingBumps.add(family);
+      this.pendingBumps.add(`${shop}:${family}`);
     }
     return bumped;
   }

@@ -100,7 +100,9 @@ describe('Redis holds no business records (RED-11, rule 5)', () => {
     expect(keys.length).toBeGreaterThan(0);
     for (const key of keys) {
       // The import queue's own keys are work items (an import job id), never records (ADR-020).
-      expect(key).toMatch(/^pos:v1:(sess|gen|ref:(categories|settings)|rl|bull:product-import):/);
+      expect(key).toMatch(
+        /^pos:v1:(shop1:(sess|gen|ref:(categories|settings))|rl|bull:product-import):/,
+      );
       expect(key).not.toContain(id);
       expect(key).not.toContain(customer.id);
       expect(key).not.toContain(orderId);

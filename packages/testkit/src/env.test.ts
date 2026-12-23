@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { assertLocalUrl, requireTestEnv } from './env.js';
+import { assertLocalUrl, requireTestEnv, singleDatabaseEnv } from './env.js';
 
 const saved = process.env['TEST_REDIS_URL'];
 afterEach(() => {
@@ -38,5 +38,25 @@ describe('requireTestEnv', () => {
   it('fails loudly with instructions when missing', () => {
     delete process.env['TEST_REDIS_URL'];
     expect(() => requireTestEnv('TEST_REDIS_URL')).toThrow(/pnpm services:up/);
+  });
+});
+
+describe('singleDatabaseEnv', () => {
+  const LOCAL = 'postgresql://u:p@localhost:5432/e2e';
+
+  it('blanks every shop URL, so only the test database is left', () => {
+    vi.stubEnv('SHOP1_DATABASE_URL', 'postgresql://u:p@ep-x.neon.tech/live');
+    vi.stubEnv('SHOP2_DIRECT_DATABASE_URL', 'postgresql://u:p@ep-y.neon.tech/live');
+    vi.stubEnv('DATABASE_URL', 'postgresql://u:p@ep-x.neon.tech/live');
+    const env = singleDatabaseEnv(LOCAL);
+    expect(env['DATABASE_URL']).toBe(LOCAL);
+    expect(env['SHOP1_DATABASE_URL']).toBe('');
+    expect(env['SHOP2_DIRECT_DATABASE_URL']).toBe('');
+    expect(JSON.stringify(Object.values(env))).not.toContain('neon.tech/live');
+    vi.unstubAllEnvs();
+  });
+
+  it('refuses a remote database', () => {
+    expect(() => singleDatabaseEnv('postgresql://u:p@ep-x.neon.tech/db')).toThrow(/non-local/);
   });
 });

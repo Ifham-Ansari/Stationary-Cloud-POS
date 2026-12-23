@@ -17,7 +17,8 @@ describe('channels', () => {
     expect(isAudience(userAudience(USER))).toBe(true);
     expect(isAudience('user:someone')).toBe(false);
     expect(isAudience('everyone')).toBe(false);
-    expect(channelFor('staff')).toBe('pos:v1:ev:staff');
+    expect(channelFor('shop1', 'staff')).toBe('pos:v1:shop1:ev:staff');
+    expect(channelFor('shop2', 'staff')).toBe('pos:v1:shop2:ev:staff');
   });
 });
 

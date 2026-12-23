@@ -31,8 +31,8 @@ afterEach(async () => {
 const CHANGE = `mutation Change($input: ChangePasswordInput!) { changePassword(input: $input) }`;
 
 const sessionKey = (cookie: string): string =>
-  `pos:v1:sess:${createHash('sha256')
-    .update(cookie.split('=')[1] ?? '')
+  `pos:v1:shop1:sess:${createHash('sha256')
+    .update(cookie.split('.').pop() ?? '') // the hash covers the secret, not the shop prefix
     .digest('hex')}`;
 
 describe('changePassword (F-03, SYSTEM_DESIGN.md §2.3)', () => {
@@ -54,7 +54,7 @@ describe('changePassword (F-03, SYSTEM_DESIGN.md §2.3)', () => {
     const counterA = await loginCookie(h.url, user);
     const counterB = await loginCookie(h.url, user);
     expect(await whoAmI(h.url, counterB)).toBe('clerk2'); // B's principal is now cached
-    const events = await listenTo([channelFor(userAudience(user.id))]);
+    const events = await listenTo([channelFor('shop1', userAudience(user.id))]);
     try {
       const response = await postGraphql(h.url, CHANGE, {
         variables: { input: { currentPassword: user.password, newPassword: 'brand-new-pass-2' } },

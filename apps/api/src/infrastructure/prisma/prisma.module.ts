@@ -1,36 +1,29 @@
-import { Global, Inject, Injectable, Module, type OnApplicationShutdown } from '@nestjs/common';
+import { Global, Module } from '@nestjs/common';
 
-import { createDatabaseClient } from '@pos/database';
+import { ShopContext } from './shop-context';
+import { ShopDatabases } from './shop-databases';
+import { createShopRoutedClient } from './shop-routed-client';
 
-import { APP_CONFIG, type AppConfig } from '../../config/app-config';
+export type { AppPrismaClient } from './shop-databases';
 
-/** The application's single Prisma client (pooled URL in production, ADR-006). */
+/**
+ * The client repositories use (through `TransactionalClient`): it routes every call to the current
+ * shop's database (ADR-054). Code that needs one shop's database regardless of the request (tests,
+ * the health probe) asks `ShopDatabases.client(shop)` directly.
+ */
 export const PRISMA_CLIENT = 'PRISMA_CLIENT';
-export type AppPrismaClient = ReturnType<typeof createDatabaseClient>;
-
-@Injectable()
-class PrismaShutdown implements OnApplicationShutdown {
-  constructor(@Inject(PRISMA_CLIENT) private readonly client: AppPrismaClient) {}
-
-  async onApplicationShutdown(): Promise<void> {
-    await this.client.$disconnect();
-  }
-}
 
 @Global()
 @Module({
   providers: [
+    ShopDatabases,
+    ShopContext,
     {
       provide: PRISMA_CLIENT,
-      inject: [APP_CONFIG],
-      useFactory: (config: AppConfig): AppPrismaClient =>
-        createDatabaseClient({
-          connectionString: config.DATABASE_URL,
-          maxConnections: config.DB_POOL_MAX,
-        }),
+      inject: [ShopDatabases, ShopContext],
+      useFactory: createShopRoutedClient,
     },
-    PrismaShutdown,
   ],
-  exports: [PRISMA_CLIENT],
+  exports: [PRISMA_CLIENT, ShopDatabases, ShopContext],
 })
 export class PrismaModule {}

@@ -1,4 +1,4 @@
-export { assertLocalUrl, requireTestEnv } from './env.js';
+export { assertLocalUrl, requireTestEnv, singleDatabaseEnv } from './env.js';
 export { migrateDatabase, runPrisma, type CliResult } from './prisma-cli.js';
 export { createStatementCounter, type StatementCounter } from './pg-statement-counter.js';
 export { createTcpProxy, type TcpProxy, type TcpProxyOptions } from './tcp-proxy.js';

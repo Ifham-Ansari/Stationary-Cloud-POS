@@ -1,11 +1,12 @@
 import { randomBytes } from 'node:crypto';
 
-import { PRISMA_CLIENT, type AppPrismaClient } from '../../src/infrastructure/prisma/prisma.module';
+import { ShopDatabases } from '../../src/infrastructure/prisma/shop-databases';
 import { PasswordHasher } from '../../src/modules/auth';
 
 import { errorCode, postGraphql } from './graphql-client';
 
 import type { Harness } from './harness';
+import type { ShopKey } from '../../src/infrastructure/prisma/shops';
 import type { UserRole, UserStatus } from '@pos/contracts';
 
 export interface TestUser {
@@ -14,14 +15,23 @@ export interface TestUser {
   password: string;
 }
 
-/** Inserts a staff account directly (fixture), with a random password unless one is given. */
+/**
+ * Inserts a staff account directly (fixture) into shop1, or the given shop, with a random password
+ * unless one is given.
+ */
 export async function createUser(
   h: Harness,
-  input: { username: string; role?: UserRole; status?: UserStatus; password?: string },
+  input: {
+    username: string;
+    role?: UserRole;
+    status?: UserStatus;
+    password?: string;
+    shop?: ShopKey;
+  },
 ): Promise<TestUser> {
   const password = input.password ?? `pw-${randomBytes(9).toString('base64url')}`;
   const passwordHash = await h.app.get(PasswordHasher).hash(password);
-  const prisma = h.app.get<AppPrismaClient>(PRISMA_CLIENT);
+  const prisma = h.app.get(ShopDatabases).client(input.shop ?? 'shop1');
   const user = await prisma.user.create({
     data: {
       username: input.username,

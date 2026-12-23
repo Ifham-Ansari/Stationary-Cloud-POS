@@ -716,6 +716,75 @@ exposed, and keep it out of source control. Existing admin staff management rema
   override also drops the old 0.10 tree (`fstream`, `binary` and an `es-abstract` polyfill chain, 72 packages).
   Remove it once `exceljs` depends on `unzipper` ≥ 0.12.5.
 
+### ADR-054 Several shops on one deployment, one database each (2026-12-22)
+
+- **Context:** the owner opens a second shop on the same deployment (one domain, one codebase, one push
+  updates both). Each shop keeps its own data in its own Neon project, and shop1 must keep working as before.
+- **Shops:** `SHOPS = ['shop1', 'shop2']` (`@pos/database` `shops.ts`). A shop is configured when its pooled
+  URL is set: `SHOPn_DATABASE_URL`, with `DATABASE_URL` still accepted for shop1 (and `SHOPn_DIRECT_DATABASE_URL`
+  / `DIRECT_DATABASE_URL` for migrations). Adding shop3 means one entry in `SHOPS` plus its variables.
+- **Routing:** `PRISMA_CLIENT` is now a proxy (`shop-routed-client.ts`) that forwards every query to the Prisma
+  client of the current shop, held in the request's CLS context (`ShopContext`). Repositories and the
+  transaction adapter are unchanged. Clients are created on first use per shop and cached (`ShopDatabases`);
+  nothing connects at startup. With no shop selected, a query throws: a request can never fall through to a
+  default database.
+- **The shop comes only from the session.** The session cookie is now `<shop>.<secret>`; the hash still covers
+  only the secret, so the sessions table is unchanged. `AccessGuard` binds the request to the session's shop
+  after the session row is found in that shop's database, so a forged prefix finds no session. Headers, query
+  strings and bodies never choose a shop, and no endpoint changes it. A cookie from before this change has no
+  prefix and is read as shop1's; that fallback can go once those sessions have expired (7 days at most).
+- **Sign-in:** the username is looked up shop by shop, the shop in the `shop_hint` cookie first (set for a
+  year at sign-in; a hint only orders the lookup, it grants nothing). The first match signs in; every failure
+  gives the same error. Usernames are unique across shops: creating an account (admin screen or
+  `create-admin`) checks every shop first. Two shops creating the same name in the same instant can both
+  pass; only one could then sign in, and it shows at once (accepted). Accounts are created in the admin's own
+  shop; roles are unchanged; there is no cross-shop account.
+- **Temporary passwords:** `users.must_change_password` (additive column, default false). `create-admin` sets it,
+  and so does an admin's password reset. While it is set, the API allows only `me`, `logout` and
+  `changePassword` (`PASSWORD_CHANGE_REQUIRED`, 403), refuses the WebSocket, and never caches the session; the
+  web app shows only a change-password screen. Changing the password clears it.
+- **Redis:** session, cache-generation, reference and AI keys and the Pub/Sub channels gain the shop
+  (`pos:v1:<shop>:…`). Rate limits stay global (they protect the server, not a shop's data). One BullMQ queue
+  serves every shop: each job names its shop and runs inside it (jobs queued before this change are shop1's).
+- **No database work at startup:** the outbox and import drains used to query the database at startup and on
+  every Redis reconnect. They now run only if the shop's database was used in the last 4 minutes (still awake
+  on Neon), otherwise with that shop's next request. `/health/ready` keeps probing shop1 only, as before, and
+  never another shop. Sign-up with the shared secret has no session, so it is off while two shops are
+  configured.
+- **Migrations:** `migrate:deploy:all` runs `prisma migrate deploy` for each shop with a direct URL, in order,
+  stopping at the first failure and naming the shop. GitHub Actions runs it before the Render deploy hook, so
+  a failed migration deploys nothing; deploy runs no longer cancel each other (a cancelled job could stop a
+  migration halfway). CLIs take a shop: `create-admin <shop> <username> [temporary-password]`,
+  `revoke-all-sessions --shop <shop|all>`, `verify-integrity [--shop …]`; `rotate-settings-key` re-encrypts
+  every shop's Groq key.
+- **Rejected:** one database with a `shop_id` column (every table, index, constraint and query would change,
+  and one missed filter leaks data); a shop picker at sign-in (the owner asked for no shop choice).
+
+### ADR-055 Four more security overrides; CI's secret scan needs the full history (2026-12-23)
+
+- **Context:** the multi-shop pull request failed two CI jobs, neither because of its code. `audit` hit four new
+  advisories: `vite` 8.3.5 (critical, GHSA-p4f5-76q4-ffq7), `mysql2` 3.24.4 (high, GHSA-f763-mv98-7rv9),
+  `parse5` 8.0.1 (high, GHSA-wp8c-jm64-5g84) and `es-toolkit` 1.52.0 (high, GHSA-mc5p-3gj7-h877). `quality`
+  failed in gitleaks: on a pull request it scans `<first commit>^..<last commit>`, and the default checkout has
+  only one commit, so git answered "unknown revision". No secret was found.
+- **Decision:** the ADR-051 pattern: `vite` → 8.3.7, `mysql2` → 3.25.0 (the first published release with the fix),
+  `parse5` → 8.1.1, `es-toolkit` → 1.53.1, all within the same major. Prisma pins `mysql2` and
+  `@nestjs/graphql` pins `es-toolkit`; `vite` and `parse5` come from the test tools. Drop each entry once its
+  parents ship the fix. The `quality` job checks out the full history (`fetch-depth: 0`).
+
+### ADR-056 Test launchers never see the shop databases; the e2e suite resets its shared per-IP limits (2026-12-23)
+
+- **Test isolation:** the e2e and perf launchers load `apps/api/.env` and used to override only `DATABASE_URL`.
+  Since ADR-054 a `SHOP1_DATABASE_URL` in that file wins, so a local e2e run on 2026-12-23 reached the real shop
+  databases (refused sign-ins for unknown `e2e.*` users, each writing an `auth.loginFailed` audit row to shop1).
+  Both now build the API's environment with `singleDatabaseEnv` (`@pos/testkit`): it blanks every `SHOPn_*`
+  variable and refuses a non-local database. The integration tests were never affected (they build their own
+  environment).
+- **Shared limits:** every e2e test comes from 127.0.0.1, and the suite had grown past `login-ip` (30 per 15
+  minutes) and `ws-connect` (30 per minute), so the last sign-in (F-03) and the dashboard test (E2E-13) failed in
+  full runs and passed alone. The sign-in fixture now clears those two counters in the local test Redis. The
+  limits are unchanged, and the per-username limit still applies in the suite.
+
 ## 3. Unresolved decisions (owner input needed; defaults apply until answered)
 
 | ID | Decision | Proposed default | Affects |

@@ -22,3 +22,12 @@ export const Authenticated = (): MethodDecorator & ClassDecorator =>
 /** A signed-in user whose role grants `permission` (ROLE_PERMISSIONS in @pos/contracts). */
 export const RequirePermission = (permission: Permission): MethodDecorator & ClassDecorator =>
   SetMetadata(ACCESS_POLICY, { kind: 'permission', permission } satisfies AccessPolicy);
+
+export const TEMPORARY_PASSWORD_ALLOWED = 'pos:temporary-password-allowed';
+
+/**
+ * Also reachable while the account must change its temporary password (ADR-054): `me`,
+ * `changePassword` and `logout`. Every other handler answers PASSWORD_CHANGE_REQUIRED.
+ */
+export const AllowWithTemporaryPassword = (): MethodDecorator =>
+  SetMetadata(TEMPORARY_PASSWORD_ALLOWED, true);

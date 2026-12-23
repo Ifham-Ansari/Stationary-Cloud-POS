@@ -6,3 +6,13 @@ export {
   type IntegrityCheck,
   type IntegrityResult,
 } from './integrity-checks.js';
+export {
+  DEFAULT_SHOP,
+  SHOPS,
+  configuredShops,
+  isShopKey,
+  shopDatabaseUrl,
+  shopDirectUrl,
+  shopEnvNames,
+  type ShopKey,
+} from './shops.js';

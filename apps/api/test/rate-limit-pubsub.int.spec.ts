@@ -78,14 +78,14 @@ describe('RedisPubSub (RT-05 infrastructure)', () => {
     const pubsub = h.app.get(RedisPubSub);
     const listeners = h.redis('subscriber').listenerCount('message');
     for (let i = 0; i < 1_000; i += 1) {
-      const channel = `pos:v1:ev:user:leak-${String(i % 7)}`;
+      const channel = `pos:v1:shop1:ev:user:leak-${String(i % 7)}`;
       const unsubscribe = await pubsub.subscribe([channel], () => undefined);
       await unsubscribe();
     }
     expect(pubsub.channelCount).toBe(0);
     expect(h.redis('subscriber').listenerCount('message')).toBe(listeners);
     const admin = new Redis(testRedisUrl());
-    expect(await admin.pubsub('CHANNELS', 'pos:v1:ev:user:leak-*')).toEqual([]);
+    expect(await admin.pubsub('CHANNELS', 'pos:v1:*:ev:user:leak-*')).toEqual([]);
     admin.disconnect();
   });
 });

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { productImportRowSchema } from '@pos/validation';
 
+import { PRODUCT_COLUMNS } from './export-columns';
 import { parseImportFile } from './import-file.parser';
 
 const legacyHeader = [
@@ -65,6 +66,24 @@ describe('product import headers', () => {
       salePrice: '20',
       barcode: '000123',
       openingStock: 0,
+    });
+  });
+
+  it("reads every column of the product export, its stock as a new product's opening stock", async () => {
+    const header = PRODUCT_COLUMNS.map((column) => column.header);
+    const rows = await parseImportFile(
+      'export.csv',
+      Buffer.from(`${header.join(',')}\n111,Pen,,Pens,Piece,12,30.00,330.00,,0.00,2,BOX,57`),
+    );
+    expect(Object.keys(rows[0]?.cells ?? {})).toHaveLength(header.length);
+    expect(productImportRowSchema.parse(rows[0]?.cells)).toMatchObject({
+      barcode: '111',
+      categoryName: 'Pens',
+      piecesPerBox: 12,
+      boxPrice: '330.00',
+      lowStockThreshold: 2,
+      lowStockThresholdUnit: 'BOX',
+      openingStock: 57,
     });
   });
 

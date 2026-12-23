@@ -21,4 +21,10 @@ export class Viewer {
 
   @Field(() => [String])
   permissions!: Permission[];
+
+  @Field(() => Boolean, {
+    description:
+      'A temporary password: the user must set a new one before anything else (ADR-054).',
+  })
+  mustChangePassword!: boolean;
 }

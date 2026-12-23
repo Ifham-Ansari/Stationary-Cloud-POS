@@ -114,6 +114,7 @@ Purpose: staff accounts (D-10).
 | role | user_role | no | |
 | status | user_status | no | default `ACTIVE` |
 | password_changed_at | timestamptz | no | |
+| must_change_password | boolean | no | default `false`; set for a temporary password (`create-admin`, admin reset), cleared by `changePassword` (ADR-054) |
 | created_by_id | uuid | yes | FK users |
 | created_at, updated_at | timestamptz | no | |
 | version | int | no | optimistic lock |
@@ -516,6 +517,10 @@ existing row and compare `request_hash` (SHA-256 of the canonical JSON input, `c
 6. **Environments:** `migrate dev` and `migrate reset` only against local Docker. The `db:*` scripts refuse
    to run when `DATABASE_URL` does not point at `localhost`. Neon development, staging and production use
    `prisma migrate deploy` with `DIRECT_DATABASE_URL`; keep development and production on separate branches.
+   **Several shops (ADR-054):** every shop has its own Neon project with the same schema. Production applies
+   migrations to all of them with `migrate:deploy:all` (GitHub Actions, before the API deploys), one shop after
+   another, stopping at the first failure. A migration must therefore work on every shop's data, and a new
+   shop's database is built by `migrate deploy`, never by copying another shop's schema.
    Integration tests still require a separate local test database. Never point the new schema at the legacy database.
 7. **Verified behaviour (Phase 2):** hand-written CHECK constraints and partial indexes are **not** dropped
    by later `migrate dev` runs (a probe migration came out empty), and an integration test asserts

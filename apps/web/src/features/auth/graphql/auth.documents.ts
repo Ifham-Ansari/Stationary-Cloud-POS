@@ -9,6 +9,7 @@ export const MeDocument = graphql(`
       fullName
       role
       permissions
+      mustChangePassword
     }
   }
 `);
@@ -21,6 +22,7 @@ export const LoginDocument = graphql(`
       fullName
       role
       permissions
+      mustChangePassword
     }
   }
 `);

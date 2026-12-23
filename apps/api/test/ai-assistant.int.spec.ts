@@ -96,7 +96,7 @@ describe('AI features against the Groq stub (F-29, SEC-12)', () => {
     });
     expect(sale.body.errors).toBeUndefined();
     const redis = t.h.redis('cache');
-    const cachedAnswers = await redis.keys('pos:v1:ai:*'); // answers from the test above
+    const cachedAnswers = await redis.keys('pos:v1:shop1:ai:*'); // answers from the test above
     if (cachedAnswers.length > 0) {
       await redis.del(...cachedAnswers);
     }

@@ -127,7 +127,9 @@ deadline. No real customer data: factories generate fake names and phone numbers
 | SEC-12 | Seeded customer names and phones never appear in captured logs, outbox payloads or Sentry test transport; AI prompts captured by the Groq stub carry no customer names, phones or ids (`ai-assistant.int.spec`) |
 | SEC-13 | Last-admin guard (`LAST_ADMIN`) |
 | SEC-14 | Upload: > 5 MB, wrong magic bytes, > 5,000 rows rejected; export escapes `=,+,-,@` cells |
-| SEC-15 | Sign-up requires the configured secret and allows only the specified roles (D-10) |
+| SEC-15 | Sign-up requires the configured secret and allows only the specified roles (D-10); it is refused while two shops are configured |
+| SEC-16 | Several shops (ADR-054; `multi-shop-login.int.spec`, `multi-shop-isolation.int.spec`, two throwaway databases with statement counters): no statement reaches any shop database at startup; sign-in finds the user's shop and the cookie names it; the `shop_hint` shop is asked first and a matching hint leaves the other database untouched; every failure gives the same error; each shop's users read only their shop's data whatever header or hint they send; a forged, unknown or missing cookie prefix is `UNAUTHENTICATED` and an unprefixed (pre-multi-shop) cookie is shop1's; staff are created in the admin's shop and usernames are unique across shops |
+| SEC-17 | Temporary password (ADR-054): `create-admin` and an admin reset set `must_change_password`; until `changePassword`, every operation but `me`, `logout` and `changePassword` is `PASSWORD_CHANGE_REQUIRED` (`multi-shop-isolation.int.spec`, `staff.int.spec`); the web shows only the change-password screen until then (`ViewerGate.test.tsx`) |
 
 ---
 

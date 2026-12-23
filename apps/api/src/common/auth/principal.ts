@@ -1,11 +1,18 @@
+import type { ShopKey } from '../../infrastructure/prisma/shops';
 import type { UserRole } from '@pos/contracts';
 import type { IncomingMessage } from 'node:http';
 
-/** The signed-in user of a request (SYSTEM_DESIGN.md §2.2). Permissions derive from `role`. */
+/**
+ * The signed-in user of a request (SYSTEM_DESIGN.md §2.2). Permissions derive from `role`. `shop` is
+ * the database the session row was found in, so it cannot be chosen by the client (ADR-054).
+ */
 export interface Principal {
   sessionId: string;
   userId: string;
   role: UserRole;
+  shop: ShopKey;
+  /** A temporary password: only handlers marked `AllowWithTemporaryPassword` run. */
+  mustChangePassword: boolean;
 }
 
 /** A request as the resolver sees it: parsed cookies plus the raw headers. */

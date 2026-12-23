@@ -16,6 +16,7 @@ export interface ViewerRow {
   username: string;
   fullName: string;
   role: UserRole;
+  mustChangePassword: boolean;
 }
 
 /** The auth module's narrow view of `users` (DATABASE.md §4.1). Staff CRUD lives in `staff`. */
@@ -33,7 +34,7 @@ export class AuthUsersRepository {
   findViewer(userId: string): Promise<ViewerRow | null> {
     return this.db.client.user.findUnique({
       where: { id: userId },
-      select: { id: true, username: true, fullName: true, role: true },
+      select: { id: true, username: true, fullName: true, role: true, mustChangePassword: true },
     });
   }
 
@@ -44,10 +45,16 @@ export class AuthUsersRepository {
     });
   }
 
+  /** The user chose this password, so a temporary-password flag is cleared with it. */
   async setPassword(userId: string, passwordHash: string, at: Date): Promise<void> {
     await this.db.client.user.update({
       where: { id: userId },
-      data: { passwordHash, passwordChangedAt: at, version: { increment: 1 } },
+      data: {
+        passwordHash,
+        passwordChangedAt: at,
+        mustChangePassword: false,
+        version: { increment: 1 },
+      },
       select: { id: true },
     });
   }

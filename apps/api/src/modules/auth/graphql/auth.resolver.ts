@@ -7,15 +7,20 @@ import {
   type LoginInput,
 } from '@pos/validation';
 
-import { Authenticated, Public } from '../../../common/auth/access-policy';
+import {
+  AllowWithTemporaryPassword,
+  Authenticated,
+  Public,
+} from '../../../common/auth/access-policy';
 import { CurrentViewer } from '../../../common/auth/current-viewer.decorator';
 import { ClockService } from '../../../common/time/clock.service';
 import { ZodValidationPipe } from '../../../common/validation/zod-validation.pipe';
+import { ShopContext } from '../../../infrastructure/prisma/shop-context';
 import { ChangePasswordService } from '../application/change-password.service';
 import { LoginService } from '../application/login.service';
 import { LogoutService } from '../application/logout.service';
 import { ViewerService } from '../application/viewer.service';
-import { clearSessionCookie, setSessionCookie } from '../session-cookie';
+import { clearSessionCookie, readShopHint, setSessionCookie, setShopHint } from '../session-cookie';
 
 import {
   ChangePasswordInput as ChangePasswordInputType,
@@ -35,8 +40,13 @@ export class AuthResolver {
     private readonly changePasswordService: ChangePasswordService,
     private readonly viewers: ViewerService,
     private readonly clock: ClockService,
+    private readonly shops: ShopContext,
   ) {}
 
+  /**
+   * The `shop_hint` cookie only orders the lookup (ADR-054); the shop comes from the account that
+   * matched. Once signed in, this request belongs to that shop.
+   */
   @Mutation(() => Viewer)
   @Public()
   async login(
@@ -44,13 +54,16 @@ export class AuthResolver {
     input: LoginInput,
     @Context() context: HttpGraphqlContext,
   ): Promise<Viewer> {
-    const result = await this.loginService.execute(input);
+    const result = await this.loginService.execute(input, readShopHint(context.req));
     setSessionCookie(context.res, result.token, result.expiresAt, this.clock.now());
+    setShopHint(context.res, result.shop);
+    this.shops.enter(result.shop);
     return this.viewers.load(result.userId);
   }
 
   @Mutation(() => Boolean)
   @Authenticated()
+  @AllowWithTemporaryPassword()
   async logout(
     @CurrentViewer() viewer: Principal,
     @Context() context: HttpGraphqlContext,
@@ -62,12 +75,14 @@ export class AuthResolver {
 
   @Query(() => Viewer)
   @Authenticated()
+  @AllowWithTemporaryPassword()
   me(@CurrentViewer() viewer: Principal): Promise<Viewer> {
     return this.viewers.load(viewer.userId);
   }
 
   @Mutation(() => Boolean)
   @Authenticated()
+  @AllowWithTemporaryPassword()
   async changePassword(
     @Args(
       'input',

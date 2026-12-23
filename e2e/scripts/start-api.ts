@@ -12,6 +12,7 @@ import {
   migrateDatabase,
   querySql,
   requireTestEnv,
+  singleDatabaseEnv,
   startGroqStub,
 } from '@pos/testkit';
 
@@ -72,11 +73,10 @@ async function main(): Promise<void> {
     cwd: path.join(ROOT, 'apps', 'api'),
     stdio: ['ignore', 'pipe', 'pipe'],
     env: {
-      ...process.env,
+      ...singleDatabaseEnv(db.url), // never the shop databases in apps/api/.env
       NODE_ENV: 'production',
       PORT: String(API_PORT),
       LOG_LEVEL: 'info',
-      DATABASE_URL: db.url,
       REDIS_URL: redisUrl,
       WEB_ORIGIN: WEB_URL,
       TRUST_PROXY_HOPS: '0',

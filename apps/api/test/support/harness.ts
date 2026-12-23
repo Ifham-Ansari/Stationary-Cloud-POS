@@ -6,6 +6,11 @@ import {
   type TestDatabase,
 } from '@pos/testkit';
 
+import { ShopContext } from '../../src/infrastructure/prisma/shop-context';
+import {
+  ShopDatabases,
+  type AppPrismaClient,
+} from '../../src/infrastructure/prisma/shop-databases';
 import { REDIS_CLIENT, type RedisRole } from '../../src/infrastructure/redis/redis.clients';
 
 import { startTestApp, type TestApp } from './app-factory';
@@ -26,6 +31,10 @@ export interface Harness extends TestApp {
   /** Bytes between the API and PostgreSQL, both directions, since the last `reset()` (NET-03). */
   dbBytes: { readonly total: number; reset: () => void };
   redis: (role: RedisRole) => Redis;
+  /** shop1's Prisma client, for fixtures and assertions outside a request (ADR-054). */
+  prisma: () => AppPrismaClient;
+  /** Runs service calls made outside a request in shop1, as a request or job would (ADR-054). */
+  inShop: <T>(work: () => Promise<T>) => Promise<T>;
   /** Resolves once the given Redis clients (default: all) are ready. */
   redisReady: (roles?: readonly RedisRole[]) => Promise<void>;
   /** Cuts the Redis link and resolves once every client has noticed (simulated outage). */
@@ -92,8 +101,11 @@ export async function startHarness(
     await closed;
   };
   await redisReady();
+  const shops = app.app.get(ShopContext);
   return {
     ...app,
+    prisma: () => app.app.get(ShopDatabases).client('shop1'),
+    inShop: (work) => (shops.current() === undefined ? shops.run('shop1', work) : work()),
     db,
     redisProxy,
     databaseProxy,

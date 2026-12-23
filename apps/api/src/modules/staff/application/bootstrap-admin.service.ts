@@ -9,14 +9,18 @@ import { AuditService } from '../../audit';
 import { PasswordHasher } from '../../auth';
 import { StaffRepository } from '../persistence/staff.repository';
 
+import { UsernameAvailability } from './username-availability.service';
+
 export interface BootstrapAdminInput {
   username: string;
   fullName: string;
+  /** Temporary: the admin must choose a new password at first sign-in (ADR-054). */
   password: string;
 }
 
 /**
- * Creates the first admin from `cli/create-admin.ts`. Refuses when an active admin exists.
+ * Creates a shop's first admin from `cli/create-admin.ts`, in the shop the CLI selected (ADR-054).
+ * Refuses when that shop already has an active admin, or when any shop uses the username.
  */
 @Injectable()
 export class BootstrapAdminService {
@@ -25,6 +29,7 @@ export class BootstrapAdminService {
     private readonly hasher: PasswordHasher,
     private readonly audit: AuditService,
     private readonly uow: UnitOfWork,
+    private readonly usernames: UsernameAvailability,
   ) {}
 
   async execute(input: BootstrapAdminInput): Promise<string> {
@@ -35,6 +40,7 @@ export class BootstrapAdminService {
       });
     }
     const { username, fullName, password } = parsed.data;
+    await this.usernames.assertAvailable(username);
     const passwordHash = await this.hasher.hash(password);
     return this.uow.run(async () => {
       if ((await this.staff.countActiveAdmins()) > 0) {
@@ -46,6 +52,7 @@ export class BootstrapAdminService {
         role: 'ADMIN',
         passwordHash,
         createdById: null,
+        mustChangePassword: true,
       });
       await this.audit.record('staff.created', null, {
         entityType: 'user',

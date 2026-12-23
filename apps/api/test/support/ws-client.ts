@@ -141,7 +141,7 @@ export async function liveEvents(baseUrl: string, options: SocketOptions): Promi
         occurredAt: new Date().toISOString(),
         payload: { reason: 'PROBE' },
       };
-      await publisher.publish(channelFor('staff'), JSON.stringify(envelope));
+      await publisher.publish(channelFor('shop1', 'staff'), JSON.stringify(envelope));
       const arrived = await socket
         .waitFor(
           isEvent('system.resyncRequired', (event) => event['reason'] === 'PROBE'),

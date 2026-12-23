@@ -4,11 +4,13 @@ import type { Principal } from '../../../common/auth/principal';
 
 /**
  * Redis channels a viewer's socket listens to (SYSTEM_DESIGN.md §5.3): everyone hears `staff` and their
- * own `user:{id}`; admins also hear `admin`. Unauthorized events therefore never reach a socket.
+ * own `user:{id}`; admins also hear `admin`, all within their own shop (ADR-054). Unauthorized events
+ * therefore never reach a socket.
  */
 export function channelsFor(principal: Principal): string[] {
-  const channels = [channelFor('staff'), channelFor(userAudience(principal.userId))];
-  return principal.role === 'ADMIN' ? [...channels, channelFor('admin')] : channels;
+  const { shop } = principal;
+  const channels = [channelFor(shop, 'staff'), channelFor(shop, userAudience(principal.userId))];
+  return principal.role === 'ADMIN' ? [...channels, channelFor(shop, 'admin')] : channels;
 }
 
 /** WebSocket close codes (API.md §7.5). */

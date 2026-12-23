@@ -4,6 +4,7 @@ import { Injectable } from '@nestjs/common';
 
 import { CacheKeys } from '../../../infrastructure/cache/cache-keys';
 import { CacheService } from '../../../infrastructure/cache/cache.service';
+import { ShopContext } from '../../../infrastructure/prisma/shop-context';
 
 import type { AiFeature } from '@pos/contracts';
 
@@ -23,15 +24,18 @@ function isCachedAiResult(value: unknown): value is CachedAiResult {
 /**
  * AI results for 15 minutes (ADR-026), keyed by a hash of everything that shapes the answer:
  * feature, inputs, language, business date and model (SYSTEM_DESIGN.md §8 step 2). A Redis failure
- * only means "not cached".
+ * only means "not cached". Answers are about one shop's data, so the key carries the shop (ADR-054).
  */
 @Injectable()
 export class AiResultCache {
-  constructor(private readonly cache: CacheService) {}
+  constructor(
+    private readonly cache: CacheService,
+    private readonly shops: ShopContext,
+  ) {}
 
   key(feature: AiFeature, parts: Readonly<Record<string, unknown>>): string {
     const hash = createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 32);
-    return CacheKeys.ai(feature.toLowerCase(), hash);
+    return CacheKeys.ai(this.shops.require(), feature.toLowerCase(), hash);
   }
 
   async get(key: string): Promise<CachedAiResult | undefined> {

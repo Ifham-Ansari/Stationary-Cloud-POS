@@ -48,7 +48,8 @@ describe('login (F-01, SYSTEM_DESIGN.md §2.1)', () => {
       }),
     });
     const cookie = response.headers.get('set-cookie') ?? '';
-    expect(cookie).toMatch(/^__Host-pos_sid=[\w-]{43};/);
+    expect(cookie).toMatch(/^__Host-pos_sid=shop1\.[\w-]{43};/); // the shop it signed in to (ADR-054)
+    expect(cookie).toMatch(/shop_hint=shop1;.*Max-Age=31536000/);
     for (const flag of ['HttpOnly', 'Secure', 'SameSite=Strict', 'Path=/']) {
       expect(cookie).toContain(flag);
     }

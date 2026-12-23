@@ -3,6 +3,8 @@ import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
+import { singleDatabaseEnv } from '@pos/testkit';
+
 import { startPgByteProxy, type DbMeter } from './pg-byte-proxy.js';
 
 export interface PerfApi {
@@ -29,11 +31,10 @@ export async function startPerfApi(
     cwd: path.join(repoRoot, 'apps', 'api'),
     stdio: ['ignore', 'inherit', 'inherit'],
     env: {
-      ...process.env,
+      ...singleDatabaseEnv(proxy.wrap(databaseUrl)), // never the shop databases in apps/api/.env
       NODE_ENV: 'production',
       PORT: String(PORT),
       LOG_LEVEL: 'warn',
-      DATABASE_URL: proxy.wrap(databaseUrl),
       REDIS_URL: redisUrl,
       WEB_ORIGIN,
       TRUST_PROXY_HOPS: '0',

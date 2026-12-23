@@ -18,6 +18,7 @@ export interface ActiveSession {
   id: string;
   userId: string;
   role: UserRole;
+  mustChangePassword: boolean;
   lastSeenAt: Date;
   idleExpiresAt: Date;
   absoluteExpiresAt: Date;
@@ -67,10 +68,14 @@ export class SessionsRepository {
         lastSeenAt: true,
         idleExpiresAt: true,
         absoluteExpiresAt: true,
-        user: { select: { role: true } },
+        user: { select: { role: true, mustChangePassword: true } },
       },
     });
-    return row === null ? null : { ...row, role: row.user.role };
+    if (row === null) {
+      return null;
+    }
+    const { user, ...session } = row;
+    return { ...session, role: user.role, mustChangePassword: user.mustChangePassword };
   }
 
   async touch(sessionId: string, now: Date, idleExpiresAt: Date): Promise<void> {

@@ -36,9 +36,9 @@ sequenceDiagram
   participant A as API
   participant R as Redis
   participant P as Postgres
-  B->>A: mutation login(username, password)
+  B->>A: mutation login(username, password) + shop_hint cookie
   A->>R: rate limit login:{user+ip}, login-ip:{ip}
-  A->>P: SELECT id, password_hash, role, status FROM users WHERE username = $1
+  A->>P: per shop, hinted shop first: SELECT id, password_hash, role, status FROM users WHERE username = $1
   A->>A: argon2id verify (constant work even for unknown user: verify against a dummy hash)
   alt invalid or DISABLED
     A->>P: INSERT audit_logs auth.loginFailed (no password)
@@ -46,23 +46,35 @@ sequenceDiagram
   else valid
     A->>P: INSERT sessions(token_hash, idle/absolute expiry, ip, ua), prune old sessions (≤500)
     A->>P: INSERT audit_logs auth.loginSucceeded
-    A-->>B: Set-Cookie __Host-pos_sid=<token>, HttpOnly, Secure, SameSite=Strict, Path=/ + Viewer
+    A-->>B: Set-Cookie __Host-pos_sid=<shop>.<token>, HttpOnly, Secure, SameSite=Strict, Path=/; shop_hint=<shop> + Viewer
   end
 ```
 
+**Several shops (ADR-054):** each shop has its own database. The username is looked up in each configured
+shop, the one named by the `shop_hint` cookie first; the first match signs in to that shop, and the session
+row, audit rows and cookie prefix are that shop's. Unknown in every shop: the failure audit row goes to the
+first shop asked and the error is the same as for a wrong password. Usernames are unique across shops.
+
 ### 2.2 Session resolution on every request
 
-1. Read the cookie and compute `tokenHash = sha256(token)`.
-2. `GET pos:v1:sess:{tokenHash}` (cache client, 1-second timeout).
+1. Read the cookie `<shop>.<token>` (no prefix: a pre-multi-shop cookie, shop1) and compute
+   `tokenHash = sha256(token)`. An unknown or unconfigured shop is `UNAUTHENTICATED` without a lookup.
+2. `GET pos:v1:<shop>:sess:{tokenHash}` (cache client, 1-second timeout).
    - `"REVOKED"` tombstone → `UNAUTHENTICATED`.
    - JSON principal and not expired → use it.
    - Miss or Redis error → step 3.
-3. `SELECT` the session joined to the user (`revoked_at IS NULL`, both expiries > `now()`, user `ACTIVE`). On
-   success, `SET pos:v1:sess:{tokenHash} <principal> EX 300 NX`. `NX` means a stale fill can never
+3. `SELECT`, in that shop's database only, the session joined to the user (`revoked_at IS NULL`, both expiries
+   > `now()`, user `ACTIVE`). On success, `SET pos:v1:<shop>:sess:{tokenHash} <principal> EX 300 NX` (not for an
+   account with a temporary password, so clearing it takes effect at once). `NX` means a stale fill can never
    overwrite a revocation tombstone.
 4. **Touch:** if `last_seen_at` is older than 15 minutes, `UPDATE sessions SET last_seen_at = now(),
    idle_expires_at = now() + 12h` (at most 4 writes per hour per session).
-5. The principal `{ sessionId, userId, role, permissions }` goes into the request context.
+5. The principal `{ sessionId, userId, role, shop, mustChangePassword }` goes into the request context, and
+   `AccessGuard` binds the request to the principal's shop: every query of the request goes to that shop's
+   database (`ShopContext`, `PRISMA_CLIENT` proxy). Nothing else selects a shop; with none, a query fails.
+6. **Temporary password** (`users.must_change_password`, set by `create-admin` and an admin reset): only
+   handlers marked `@AllowWithTemporaryPassword()` (`me`, `logout`, `changePassword`) run; anything else is
+   `PASSWORD_CHANGE_REQUIRED`, and the WebSocket is refused (`4403`). `changePassword` clears the flag.
 
 ### 2.3 Revocation
 
@@ -74,7 +86,7 @@ sequenceDiagram
 
 Procedure, all inside the use-case transaction: `UPDATE sessions SET revoked_at = now(), revoke_reason = …
 WHERE … RETURNING id, token_hash`. Then add an outbox `session.revoked { sessionIds }` on `user:{id}`. After
-commit, write `SET pos:v1:sess:{hash} "REVOKED" EX 300` for each hash and publish. Every API instance receives
+commit, write `SET pos:v1:<shop>:sess:{hash} "REVOKED" EX 300` for each hash and publish. Every API instance receives
 `session.revoked` and closes matching sockets with code `4401`. If Redis is down, revocation still holds:
 the cache fill is skipped and the Postgres lookup rejects revoked sessions. The only window is a principal
 cached **before** revocation, at most 300 s, and the tombstone closes it as soon as Redis is reachable.
@@ -270,7 +282,7 @@ flowchart LR
   S["Use-case service"] -- "OutboxService.add() in tx" --> OB[("outbox_events")]
   S -- "commit" --> UOW["UnitOfWork after-commit"]
   UOW -- "publish(seqs)" --> PUB["OutboxPublisher"]
-  PUB -- "PUBLISH pos:v1:ev:{audience}" --> RD[("Redis")]
+  PUB -- "PUBLISH pos:v1:{shop}:ev:{audience}" --> RD[("Redis")]
   PUB -- "UPDATE published_at" --> OB
   RD -- "message" --> I1["API instance 1<br/>RedisPubSub iterator"] & I2["API instance 2"]
   I1 -- "graphql-ws next" --> C1["Sockets subscribed<br/>to that audience"]
@@ -283,8 +295,11 @@ flowchart LR
   and marks them published.
 - **Failure:** if `PUBLISH` throws, rows stay unpublished, the `outbox_publish_failures_total` metric is
   incremented, and the flag `drainNeeded` is set.
-- **Drain triggers (events only):** (1) application bootstrap, once Redis is ready; (2) the publisher
-  client's `ready` event after a reconnect; (3) the next successful publish while `drainNeeded` is set.
+- **Drain triggers (events only), per shop (ADR-054):** (1) application bootstrap, once Redis is ready; (2) the
+  publisher client's `ready` event after a reconnect; (3) the next successful publish while that shop's
+  `drainNeeded` is set. For (1) and (2) the drain never wakes an idle database: it runs at once only if the
+  shop's database was used in the last 4 minutes, otherwise with that shop's next request. So startup sends
+  no statement to any shop database, and rows a crashed instance left behind go out with the next request.
 - **Drain:** short transactions `SELECT … WHERE published_at IS NULL ORDER BY seq LIMIT 100 FOR UPDATE SKIP
   LOCKED`, then publish, update and repeat until empty. Safe with several instances.
 - **Prune-on-write:** when a new `seq` is divisible by 1,000, delete published rows older than 7 days
@@ -415,17 +430,19 @@ the socket's back-off (up to 30 s). This is an event-triggered refetch, not poll
 
 ### 6.2 Key registry (`infrastructure/cache/cache-keys.ts` is the only place keys are built)
 
-Namespace `pos:v1:`. Each environment has its own Redis, so keys carry no environment prefix.
+Namespace `pos:v1:`. Each environment has its own Redis, so keys carry no environment prefix. Shop data keys
+and channels carry the shop (`pos:v1:<shop>:…`, ADR-054), so shops sharing one Redis never read each other's
+entries; rate limits and the queue are shared (each queued job names its shop).
 
 | Key | Type | TTL | Content | Invalidation |
 |---|---|---|---|---|
-| `pos:v1:sess:{tokenHash}` | string | 300 s ±10 % | principal JSON, or `"REVOKED"` | Tombstone `SET … EX 300` on revoke; fills use `NX` |
-| `pos:v1:gen:{name}` | int | none | generation counter for `categories` and `settings` | `INCR` after commit of any write affecting them |
-| `pos:v1:ref:{name}:g{gen}` | string | 3,600 s ±10 % | `categories` default first page (no search, first 50) with counts; `settings` without key ciphertext | Generation bump; old keys expire |
-| `pos:v1:ai:{feature}:{sha256(params, language, businessDate)}` | string | 900 s | AI result text | TTL only |
+| `pos:v1:<shop>:sess:{tokenHash}` | string | 300 s ±10 % | principal JSON, or `"REVOKED"` | Tombstone `SET … EX 300` on revoke; fills use `NX` |
+| `pos:v1:<shop>:gen:{name}` | int | none | generation counter for `categories` and `settings` | `INCR` after commit of any write affecting them |
+| `pos:v1:<shop>:ref:{name}:g{gen}` | string | 3,600 s ±10 % | `categories` default first page (no search, first 50) with counts; `settings` without key ciphertext | Generation bump; old keys expire |
+| `pos:v1:<shop>:ai:{feature}:{sha256(params, language, businessDate)}` | string | 900 s | AI result text | TTL only |
 | `pos:v1:rl:{bucket}:{key}` | throttler | window | counters | TTL |
 | `pos:v1:bull:product-import:*` | BullMQ | retention policy | queue state | BullMQ |
-| Channels `pos:v1:ev:staff`, `pos:v1:ev:admin`, `pos:v1:ev:user:{userId}` | Pub/Sub | — | event JSON | — |
+| Channels `pos:v1:<shop>:ev:staff`, `…:ev:admin`, `…:ev:user:{userId}` | Pub/Sub | — | event JSON | — |
 
 ### 6.3 Cache-aside rules (`cache.service.ts`)
 
@@ -454,9 +471,9 @@ Namespace `pos:v1:`. Each environment has its own Redis, so keys carry no enviro
 | Down or unreachable | Session cache | Postgres lookup on every request (≈ +200 B Neon transfer per request) |
 | | Reference/AI cache | Loader called directly |
 | | Rate limiting | Auth, `ai`, `export` and `import` buckets: in-memory per instance (ADR-049); `default`/`sale`: fail open; sign-up: fail closed |
-| | Publish | Outbox rows stay unpublished; drained on `ready` (§5.2) |
+| | Publish | Outbox rows stay unpublished; drained on `ready`, or with the shop's next request if idle (§5.2) |
 | | Subscribe | No live updates; `system.resyncRequired` after reconnect |
-| | BullMQ | Upload staged as `QUEUED`; `queue.drain.ts` enqueues `QUEUED`/`RUNNING` jobs on `ready` and on startup |
+| | BullMQ | Upload staged as `QUEUED`; `ImportQueue.drain` enqueues `QUEUED`/`RUNNING` jobs on `ready` and after startup, per shop, as the outbox drain (§5.2) |
 | | **Sales, refunds, khata, stock** | **Unaffected.** No Redis call on their critical path can fail the transaction |
 | Slow (> 1 second) | Cache client | Command timeout → treated as a miss |
 | Restarted with data loss | Caches | Cold; rebuilt on demand. Generation keys restart at 0; values for the new generation are loaded fresh |
@@ -490,7 +507,8 @@ Settings: `attempts: 3`, exponential backoff starting at 5 s, `concurrency: 1`, 
 only rows still `PENDING`, so a retry or re-enqueue never double-applies a row. `QueueRuntime`
 (`infrastructure/queue`) creates the queue and worker only once Redis is ready and caps shutdown at 5 s, so
 the API boots and stops while Redis is down (ADR-040). An upload enqueues only if Redis accepts within 2 s;
-otherwise the job stays `QUEUED` and the drain (startup and every Redis `ready`) enqueues it.
+otherwise the job stays `QUEUED` and the drain (after startup and every Redis `ready`, once the shop's database
+is awake) enqueues it. Each job carries its shop and runs inside it; one queue serves every shop (ADR-054).
 
 ---
 
@@ -498,7 +516,8 @@ otherwise the job stays `QUEUED` and the drain (startup and every Redis `ready`)
 
 **Import:** Template headers and legacy `name_urdu`, `price`, `cost`, `stock`, `base_unit_name`,
 `pieces_per_box`, `box_price`, `low_stock_threshold`, and `tax_rate` are accepted; duplicate columns mapping
-to one field are rejected. `stock` is opening stock for new products only. Preserve barcodes as text in the
+to one field are rejected. The product export's `Stock (pieces)` is read as Opening stock too (D-34), so an
+export imports again with its stock. `stock` and `Stock (pieces)` are opening stock for new products only. Preserve barcodes as text in the
 source file, including leading zeros; spreadsheet formatting cannot recover digits already lost.
 
 `POST /v1/imports/products` → parse (`exceljs` / `csv-parse`), max 5,000 rows → validate each
@@ -527,7 +546,7 @@ the categories cache generation and emits `catalog.bulkChanged`. The failed rows
      counts in the instance's memory (ADR-049).
    - Then the Groq key is loaded and decrypted (`SecretBox`, AES-256-GCM). Without a key, or if it can no
      longer be decrypted, the answer is `AI_NOT_CONFIGURED`.
-2. **Cache.** The lookup key is `pos:v1:ai:{feature}:{hash}`, a hash of the inputs, language, business date
+2. **Cache.** The lookup key is `pos:v1:<shop>:ai:{feature}:{hash}`, a hash of the inputs, language, business date
    and model. Concurrent identical requests on one instance share one generation (single-flight).
 3. **Data** (`AiFactsService`): bounded aggregates from `reporting`, ≤ 50 rows per list, product names and
    numbers only. No ids, and **no customer names, phones or ledger details** (Q17b, SEC-12).

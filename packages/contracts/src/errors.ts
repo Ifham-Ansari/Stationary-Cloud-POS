@@ -2,6 +2,8 @@
 export const ERROR_CODES = [
   'UNAUTHENTICATED',
   'FORBIDDEN',
+  /** The account has a temporary password: only me, changePassword and logout work (ADR-054). */
+  'PASSWORD_CHANGE_REQUIRED',
   'BAD_USER_INPUT',
   'NOT_FOUND',
   'CONFLICT',

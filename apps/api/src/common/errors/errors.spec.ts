@@ -97,6 +97,7 @@ describe('httpStatusFor', () => {
   it.each([
     ['UNAUTHENTICATED', 401],
     ['FORBIDDEN', 403],
+    ['PASSWORD_CHANGE_REQUIRED', 403],
     ['NOT_FOUND', 404],
     ['RATE_LIMITED', 429],
     ['INTERNAL_SERVER_ERROR', 500],

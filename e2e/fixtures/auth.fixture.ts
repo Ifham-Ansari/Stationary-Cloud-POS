@@ -1,5 +1,7 @@
 import { expect, type Cookie, type Page } from '@playwright/test';
 
+import { resetSharedIpLimits } from './rate-limits.fixture.js';
+
 interface Credentials {
   readonly username: string;
   readonly password: string;
@@ -7,6 +9,7 @@ interface Credentials {
 
 /** Signs in through the real login form. */
 export async function signIn(page: Page, user: Credentials): Promise<void> {
+  await resetSharedIpLimits();
   await page.goto('/login');
   await page.getByLabel('Username').fill(user.username);
   await page.getByLabel('Password').fill(user.password);
@@ -18,14 +21,13 @@ const sessions = new Map<string, Cookie[]>();
 
 /**
  * Signs in through the form the first time a user is needed, then reuses that session in new
- * pages. The API allows 30 sign-ins per IP per 15 minutes (`login-ip`, API.md §8) and the whole
- * suite signs in from 127.0.0.1, so flows that are not about logging in share one session per
- * user. `home` is the path the user lands on, e.g. `/terminal`.
+ * pages: faster, and within the 5 sign-ins per username per 15 minutes (`login`, API.md §8). `home` is the path the user lands on, e.g. `/terminal`.
  */
 export async function signInOnce(page: Page, user: Credentials, home: string): Promise<void> {
   const landed = new RegExp(`${home}$`);
   const cookies = sessions.get(user.username);
   if (cookies !== undefined) {
+    await resetSharedIpLimits();
     await page.context().addCookies(cookies);
     await page.goto(home);
     await expect(page).toHaveURL(landed);

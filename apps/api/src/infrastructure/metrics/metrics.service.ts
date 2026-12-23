@@ -38,7 +38,8 @@ export class MetricsService {
 
   readonly outboxUnpublished = new Gauge({
     name: 'pos_outbox_unpublished',
-    help: 'Outbox events not yet published (updated after each drain).',
+    help: 'Outbox events not yet published, per shop (updated after each drain of that shop).',
+    labelNames: ['shop'] as const,
     registers: [this.registry],
   });
 

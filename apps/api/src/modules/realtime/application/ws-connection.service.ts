@@ -21,7 +21,8 @@ const MAX_SUBSCRIPTIONS_PER_SOCKET = 3;
 /**
  * WebSocket authentication and limits (SYSTEM_DESIGN.md §2.5): Origin must be the web app, the
  * `ws-connect` rate limit applies per IP, the session cookie must resolve, and one user may hold at
- * most 10 sockets on this instance. Only subscriptions run over the socket.
+ * most 10 sockets on this instance. Only subscriptions run over the socket. Users are counted per
+ * shop (`shop:userId`), since each shop has its own users table (ADR-054).
  */
 @Injectable()
 export class WsConnectionService implements WsLifecycle {
@@ -49,13 +50,17 @@ export class WsConnectionService implements WsLifecycle {
     if (principal === null) {
       return this.refuse(socket, WS_CLOSE.unauthenticated, 'Unauthorized');
     }
-    const sockets = this.socketsByUser.get(principal.userId) ?? new Set<WebSocket>();
+    if (principal.mustChangePassword) {
+      return this.refuse(socket, WS_CLOSE.forbidden, 'Password change required');
+    }
+    const userKey = `${principal.shop}:${principal.userId}`;
+    const sockets = this.socketsByUser.get(userKey) ?? new Set<WebSocket>();
     if (sockets.size >= MAX_SOCKETS_PER_USER) {
       return this.refuse(socket, WS_CLOSE.tooMany, 'Too many connections');
     }
     sockets.add(socket);
-    this.socketsByUser.set(principal.userId, sockets);
-    this.userBySocket.set(socket, principal.userId);
+    this.socketsByUser.set(userKey, sockets);
+    this.userBySocket.set(socket, userKey);
     this.metrics.wsConnections.inc();
     return true;
   }
@@ -90,14 +95,14 @@ export class WsConnectionService implements WsLifecycle {
 
   onDisconnect(ctx: WsContext): void {
     const socket = ctx.extra.socket;
-    const userId = this.userBySocket.get(socket);
+    const userKey = this.userBySocket.get(socket);
     this.userBySocket.delete(socket);
-    if (userId !== undefined) {
+    if (userKey !== undefined) {
       this.metrics.wsConnections.dec();
-      const sockets = this.socketsByUser.get(userId);
+      const sockets = this.socketsByUser.get(userKey);
       sockets?.delete(socket);
       if (sockets?.size === 0) {
-        this.socketsByUser.delete(userId);
+        this.socketsByUser.delete(userKey);
       }
     }
   }

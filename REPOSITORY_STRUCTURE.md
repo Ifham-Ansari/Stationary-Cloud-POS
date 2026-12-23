@@ -46,7 +46,7 @@ The repository root is this folder. A future rename to `stationery-pos/` does no
 │   └── redis/redis.conf              # shared Redis config (noeviction, AOF, maxmemory)
 ├── docs/
 │   ├── EXISTING_SYSTEM_AUDIT.md      # audit of the old system (exists)
-│   └── runbooks/                     # incident · restore (drill log) · rotate-secrets · first-deploy · counter-pc-setup · cutover
+│   └── runbooks/                     # incident · restore (drill log) · rotate-secrets · first-deploy · counter-pc-setup · cutover · add-shop
 ├── Screen Shots/                     # evidence of the old app (read-only, never modified)
 ├── .dependency-cruiser.cjs           # module boundary + cycle rules
 ├── .dockerignore                     # API image build context: no .env, node_modules, dist, .git, screenshots
@@ -109,6 +109,8 @@ apps/api/
 │   │   └── testing/       failpoint.service.ts          # active only when NODE_ENV=test (TESTING.md §2)
 │   ├── infrastructure/                # adapters to external systems, no business rules
 │   │   ├── prisma/        prisma.module.ts · transactional.module.ts · transactional-client.ts · transaction-retry.ts
+│   │   │                  shops.ts (re-exports the shop registry) · shop-databases.ts (lazy client per shop) ·
+│   │   │                  shop-context.ts (request's shop in CLS; deferred drains) · shop-routed-client.ts (PRISMA_CLIENT proxy)  # ADR-054
 │   │   ├── unit-of-work/  unit-of-work.module.ts · unit-of-work.ts · after-commit.ts   # ADR-029
 │   │   ├── redis/         redis.module.ts · redis.clients.ts · redis-status.ts   # 3 clients + lifecycle events
 │   │   ├── cache/         cache.module.ts · cache.service.ts · cache-keys.ts · single-flight.ts
@@ -190,12 +192,13 @@ apps/api/
 │   │   └── health/           health.module.ts · health.controller.ts
 │   └── cli/
 │       ├── emit-schema.ts             # writes packages/contracts/schema.graphql without DB/Redis
-│       ├── create-admin.ts            # bootstrap the first admin account (password prompted, never an argument)
+│       ├── cli-shops.ts               # shop argument parsing and local .env loading for the CLIs (ADR-054)
+│       ├── create-admin.ts            # `<shop> <username> [temporary-password]`: a shop's first admin (prompted when omitted; must change it at sign-in)
 │       ├── read-secret.ts             # hidden TTY prompt / first line of piped stdin
 │       ├── integrity-checks.ts        # DATABASE.md §12 checks as SQL (also run by the FIN-22 test)
 │       ├── verify-integrity.ts        # `cli:verify-integrity`: runs them, bounded output, exit 1 on failure
 │       ├── rotate-settings-key.ts     # `cli:rotate-settings-key`: re-encrypts the Groq key (logic: reencrypt-groq-key.ts)
-│       └── revoke-all-sessions.ts     # `cli:revoke-all-sessions --confirm`: signs everyone out after a leak
+│       └── revoke-all-sessions.ts     # `cli:revoke-all-sessions --shop <shop|all> --confirm`: signs everyone out after a leak
 └── test/
     ├── support/        global-setup.ts (template DB) · load-env.ts · services.ts · harness.ts (app + proxies, statement and DB byte counters) · app-factory.ts · graphql-client.ts · channel-listener.ts · auth.ts · roles.ts (useRoles: admin + cashier) · staff.ts · catalog.ts · khata.ts · sales.ts · property-ops.ts (FIN-22 random operations) · ws-client.ts (raw graphql-transport-ws, liveEvents probe)
     ├── auth/staff/access-policy/sessions/staff-last-admin *.int.spec.ts   # Phase 5
@@ -327,7 +330,8 @@ packages/database/    package.json · prisma.config.ts · tsconfig.json
   prisma/migrations/<timestamp>_<name>/migration.sql
   prisma/sql/      sales_by_month.sql · sales_by_day.sql · today_summary.sql · inventory_value.sql
                    product_ranking.sql · payment_breakdown.sql · discount_tax_summary.sql
-  src/ index.ts · client.ts · generated/ (gen)
+  src/ index.ts · client.ts · shops.ts (shop keys and their URL variables, ADR-054) · generated/ (gen)
+  scripts/ migrate-all.ts   # `migrate:deploy:all`: prisma migrate deploy for every shop, stops at the first failure
   seed/ seed-dev.ts     # small dev dataset; perf dataset lives in tools/perf
 packages/config-typescript/  base.json · library.json · node.json · nestjs.json · nextjs.json · package.json
 packages/config-eslint/      base.js · restricted.js · nest.js · next.js · package.json
@@ -361,7 +365,7 @@ e2e/   package.json · playwright.config.ts
          counter-tools.spec.ts (E2E-15, 16, 17) · delete.spec.ts (E2E-18, 19, 20)
          dashboard.spec.ts (E2E-13) · import.spec.ts (E2E-12) · ai.spec.ts (E2E-14) · network.spec.ts (NET-04, NET-05) · security-headers.spec.ts (STG-03, local part)
   fixtures/ users.ts · auth.fixture.ts · catalog.fixture.ts · billing.fixture.ts (print stub, counters) · network.fixture.ts (request meter, CDP load bytes)
-            realtime.fixture.ts (the Groq stub is `@pos/testkit` groq-stub, started by `scripts/start-api.ts` on port 4199)
+            realtime.fixture.ts · rate-limits.fixture.ts (the Groq stub is `@pos/testkit` groq-stub, started by `scripts/start-api.ts` on port 4199)
   scripts/ start-api.ts (fresh e2e database, seeded users, built API on :4100)
 
 scripts/  package.json · tsconfig.json · vitest.config.ts

@@ -96,15 +96,18 @@ describe('Redis client settings', () => {
     });
   });
 
-  it('builds every key under the versioned namespace', () => {
-    const keys = [
-      CacheKeys.session('ab12'),
-      CacheKeys.generation('categories'),
-      CacheKeys.reference('settings', 3, 'shop'),
-      CacheKeys.ai('insights', 'h'),
-      CacheKeys.rateLimit('login', 'u'),
+  it('builds every key under the versioned namespace, shop data under its shop (ADR-054)', () => {
+    const shopKeys = [
+      CacheKeys.session('shop2', 'ab12'),
+      CacheKeys.generation('shop2', 'categories'),
+      CacheKeys.reference('shop2', 'settings', 3, 'shop'),
+      CacheKeys.ai('shop2', 'insights', 'h'),
     ];
-    expect(keys.every((key) => key.startsWith(`${REDIS_NAMESPACE}:`))).toBe(true);
-    expect(CacheKeys.reference('settings', 3, 'shop')).toBe('pos:v1:ref:settings:g3:shop');
+    expect(shopKeys.every((key) => key.startsWith(`${REDIS_NAMESPACE}:shop2:`))).toBe(true);
+    expect(CacheKeys.rateLimit('login', 'u')).toBe('pos:v1:rl:login:u');
+    expect(CacheKeys.reference('shop1', 'settings', 3, 'shop')).toBe(
+      'pos:v1:shop1:ref:settings:g3:shop',
+    );
+    expect(CacheKeys.session('shop1', 'ab')).not.toBe(CacheKeys.session('shop2', 'ab'));
   });
 });

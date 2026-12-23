@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { PRISMA_CLIENT, type AppPrismaClient } from '../src/infrastructure/prisma/prisma.module';
 import { OutboxPublisher } from '../src/infrastructure/realtime/outbox.publisher';
 import { SaleEvents } from '../src/modules/sales/application/sale-events';
 
@@ -11,6 +10,8 @@ import * as khata from './support/khata';
 import { useRoles } from './support/roles';
 import * as sales from './support/sales';
 import { asUser } from './support/staff';
+
+import type { AppPrismaClient } from '../src/infrastructure/prisma/prisma.module';
 
 /** Row counts a failed sale must leave untouched (FIN-20). */
 async function footprint(prisma: AppPrismaClient) {
@@ -62,7 +63,7 @@ describe('billing while Redis is down (RED-01, rule 5)', () => {
 
   beforeAll(async () => {
     h = await startHarness();
-    prisma = h.app.get<AppPrismaClient>(PRISMA_CLIENT);
+    prisma = h.prisma();
     cashier = await loginCookie(h.url, await createUser(h, { username: 'red01', role: 'CASHIER' }));
   });
   afterAll(async () => {
@@ -72,7 +73,7 @@ describe('billing while Redis is down (RED-01, rule 5)', () => {
   it('sells, refunds and takes a khata payment; events wait in the outbox, then drain', async () => {
     const id = await sales.seedProduct(prisma, { price: '25' });
     const customer = await khata.createCustomer(h.url, cashier, { name: 'Redis Down Buyer' });
-    await h.app.get(OutboxPublisher).drain();
+    await h.app.get(OutboxPublisher).drain('shop1');
     await h.cutRedis();
 
     const sale = await asUser<sales.SaleResult>(h.url, cashier, sales.CREATE_SALE, {
@@ -95,7 +96,7 @@ describe('billing while Redis is down (RED-01, rule 5)', () => {
 
     h.redisProxy.restore();
     await h.redisReady();
-    await h.app.get(OutboxPublisher).drain();
+    await h.app.get(OutboxPublisher).drain('shop1');
     expect(await waiting()).toBe(0);
   });
 });

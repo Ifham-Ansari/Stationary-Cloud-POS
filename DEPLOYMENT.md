@@ -36,7 +36,7 @@ cp apps/web/.env.example apps/web/.env.local
 pnpm services:up                        # docker compose if Docker exists, else the WSL services
 pnpm db:migrate                         # prisma migrate dev (refuses non-localhost URLs)
 pnpm db:seed                            # small fake dataset (no real customer data)
-pnpm --filter @pos/api cli:create-admin --username admin
+pnpm --filter @pos/api cli:create-admin shop1 admin   # prompts for a temporary password
 pnpm dev                                # turbo: web + api + package watchers
 ```
 
@@ -53,9 +53,9 @@ and named volumes. Ports bind to `127.0.0.1` only.
 | Platform | Service | Configuration |
 |---|---|---|
 | Vercel | `apps/web` | Root `apps/web`; build `pnpm turbo run build --filter=@pos/web`; Node LTS; security headers from `next.config.ts` |
-| Render | `api` | Dockerfile `apps/api/Dockerfile` (build context = repository root; `turbo prune` → install → build → production install, ADR-032); pre-deploy `pnpm --filter @pos/database migrate:deploy` (needs `DIRECT_DATABASE_URL`), healthcheck `/health/ready`, restart on failure; custom domain `api.<domain>`; region = Neon region (ADR-022) |
+| Render | `api` | Dockerfile `apps/api/Dockerfile` (build context = repository root; `turbo prune` → install → build → production install, ADR-032); no pre-deploy command (every shop is migrated from GitHub Actions before the deploy hook, §6; a leftover `migrate:deploy` pre-deploy is harmless but reaches shop1 only), healthcheck `/health/live` (ADR-054: `/health/ready` runs `SELECT 1` on shop1 and, called every few seconds, keeps its Neon compute from ever suspending), restart on failure; custom domain `api.<domain>`; region = Neon region (ADR-022) |
 | Railway | `redis` | Image `redis:8.x-alpine` (pinned), volume `/data`, config §5, private networking only (no public domain or TCP proxy) |
-| Neon | project `stationery-pos` | Branches `main` (production), `staging`, `pre-migrate-*` snapshots; pooled + direct connection strings |
+| Neon | project `stationery-pos` (shop1); one more project per shop (ADR-054) | Branches `main` (production), `staging`, `pre-migrate-*` snapshots; pooled + direct connection strings |
 | GitHub | Actions, environments `staging`, `production` | Production requires manual approval |
 
 Optional scale-out: a second Railway service `worker` (same image, `WORKER_ONLY=true`) and `WORKER_ENABLED=false`
@@ -75,9 +75,10 @@ environment secrets, never in the repository.
 |---|---|---|
 | `NODE_ENV` | `production` \| `staging` \| `development` \| `test` | |
 | `PORT` | `4000` | |
-| `DATABASE_URL` | Neon **pooled** URL, `sslmode=require` | yes |
+| `DATABASE_URL` | shop1's Neon **pooled** URL, `sslmode=require` (or set `SHOP1_DATABASE_URL`, which wins) | yes |
+| `SHOP2_DATABASE_URL` | shop2's Neon **pooled** URL, its own project (ADR-054). Unset: one shop. A shop is served only when its URL is set | yes |
 | `SIGNUP_SECRET` | Shared sign-up key; keep private because it permits creating an Admin | yes |
-| `DIRECT_DATABASE_URL` | Neon **direct** URL (migrations only) | yes |
+| `DIRECT_DATABASE_URL` | shop1's Neon **direct** URL, only for running migrations by hand; production migrates from GitHub Actions (§4.3) | yes |
 | `REDIS_URL` | Redis connection URL; for Upstash use its TLS Redis URL (`rediss://`), not the REST URL or token | yes |
 | `WEB_ORIGIN` | `https://pos.<domain>` (CORS and WebSocket `Origin` allowlist) | |
 | `BUSINESS_TIMEZONE` | `Asia/Karachi` | |
@@ -107,6 +108,7 @@ environment secrets, never in the repository.
 | `LEGACY_DATABASE_URL` | `tools/legacy-migration`, **owner's machine only** (read-only role) | yes |
 | `BACKUP_DATABASE_URL`, `BACKUP_AGE_RECIPIENT`, `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | `backup.yml` | yes |
 | `RENDER_DEPLOY_HOOK_URL` | `.github/workflows/deploy-render.yml` | yes |
+| `SHOP1_DIRECT_DATABASE_URL`, `SHOP2_DIRECT_DATABASE_URL` | `deploy-render.yml` `migrate` job: each shop's Neon **direct** URL (ADR-054). A shop without its secret is skipped with a warning | yes |
 | `FORK_SYNC_TOKEN` | `.github/workflows/deploy-render.yml`: fine-grained token limited to the fork Vercel builds, with Contents and Workflows write | yes |
 | `RAILWAY_TOKEN`, `VERCEL_TOKEN` | deploy workflows (if deploys are triggered from CI) | yes |
 
@@ -162,7 +164,9 @@ Order is always **database → API → web**, so older web builds keep working a
 GraphQL changes, expand/contract migrations).
 
 1. Merge to `main` (all CI gates green). The `CI` workflow then triggers
-   `.github/workflows/deploy-render.yml`, which runs only after CI succeeds. It calls Render's deploy hook, then
+   `.github/workflows/deploy-render.yml`, which runs only after CI succeeds. Its `migrate` job applies pending
+   migrations to every shop's database in turn (`pnpm --filter @pos/database migrate:deploy:all`, ADR-054); the
+   first failure stops the job, names the shop, and nothing is deployed. It then calls Render's deploy hook, and
    copies the tested commit to the fork's `main`, which Vercel builds (ADR-044). The fork is a mirror, so commits
    made only there are replaced. The workflow does not wait for Render to finish, so the web app can go live a
    few minutes before the API.
@@ -177,6 +181,8 @@ GraphQL changes, expand/contract migrations).
    3. Deploy the web app to Vercel production.
    4. Watch Sentry, error rate and `createSale` latency for 30 minutes.
 5. Deploy outside shop hours when a migration is non-trivial.
+6. **Adding a shop:** follow `docs/runbooks/add-shop.md` (Neon project, schema by `migrate deploy`, variables,
+   secrets, first admin, smoke test).
 
 **Rollback:**
 
@@ -199,6 +205,8 @@ Strategy: DATABASE.md §10. Operational details:
   costs roughly the database size in Neon egress; it is weekly for that reason.
 - **Restore drill** (quarterly, and once before go-live): restore the latest dump into a scratch Neon branch,
   run `cli/verify-integrity.ts`, record date, duration and result in `docs/runbooks/restore.md`.
+- **Only shop1 is backed up:** `BACKUP_DATABASE_URL` names one database. Each further shop needs its own
+  backup job (another URL and R2 prefix), at the cost of its database size in Neon egress per run (ADR-054).
 - Redis is not backed up (no business data); its AOF exists only to keep queued imports across restarts.
 
 ---
@@ -212,11 +220,11 @@ Strategy: DATABASE.md §10. Operational details:
 | API error rate | Logs/metrics: `INTERNAL_SERVER_ERROR` share | > 2 % over 5 min |
 | Sale latency | `pos_graphql_duration_seconds{operation="CreateSale"}` p95 | > 1.5 s for 10 min |
 | Redis | `pos_redis_up`, `used_memory`, cache hit ratio, command errors | Down > 2 min; memory > 70 %; hit ratio < 50 % for 1 h (informational) |
-| Outbox | `pos_outbox_unpublished` | > 0 for 5 min |
+| Outbox | `pos_outbox_unpublished{shop}` (set after each drain) | > 0 for 5 min |
 | Realtime | `pos_ws_connections`, disconnect rate | Disconnect rate > 5/min sustained |
 | Import queue | BullMQ failed count | Any failed job |
 | Neon | Usage dashboard (daily transfer, compute) | Weekly review against NETWORK_OPTIMIZATION.md §8.4 |
-| Logs | Railway logs (JSON); optional shipping to a log service | — |
+| Logs | Render logs (JSON, with `shop` on signed-in requests); optional shipping to a log service | — |
 
 Exported metrics: `pos_graphql_duration_seconds` (operation name, outcome), `pos_ws_connections`,
 `pos_redis_up`, `pos_redis_errors_total`, `pos_outbox_unpublished`, `pos_outbox_publish_failures_total`,
