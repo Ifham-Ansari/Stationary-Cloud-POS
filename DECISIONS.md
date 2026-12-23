@@ -760,6 +760,18 @@ exposed, and keep it out of source control. Existing admin staff management rema
 - **Rejected:** one database with a `shop_id` column (every table, index, constraint and query would change,
   and one missed filter leaks data); a shop picker at sign-in (the owner asked for no shop choice).
 
+### ADR-055 Four more security overrides; CI's secret scan needs the full history (2026-12-23)
+
+- **Context:** the multi-shop pull request failed two CI jobs, neither because of its code. `audit` hit four new
+  advisories: `vite` 8.3.5 (critical, GHSA-p4f5-76q4-ffq7), `mysql2` 3.24.4 (high, GHSA-f763-mv98-7rv9),
+  `parse5` 8.0.1 (high, GHSA-wp8c-jm64-5g84) and `es-toolkit` 1.52.0 (high, GHSA-mc5p-3gj7-h877). `quality`
+  failed in gitleaks: on a pull request it scans `<first commit>^..<last commit>`, and the default checkout has
+  only one commit, so git answered "unknown revision". No secret was found.
+- **Decision:** the ADR-051 pattern: `vite` → 8.3.7, `mysql2` → 3.25.0 (the first published release with the fix),
+  `parse5` → 8.1.1, `es-toolkit` → 1.53.1, all within the same major. Prisma pins `mysql2` and
+  `@nestjs/graphql` pins `es-toolkit`; `vite` and `parse5` come from the test tools. Drop each entry once its
+  parents ship the fix. The `quality` job checks out the full history (`fetch-depth: 0`).
+
 ## 3. Unresolved decisions (owner input needed; defaults apply until answered)
 
 | ID | Decision | Proposed default | Affects |

@@ -30,6 +30,14 @@ overrides:
   # GHSA-2756-j7rr-9464 (high), pinned at ^0.10.11 by exceljs 4.4.0 (the latest exceljs). Only
   # ExcelJS.stream.xlsx.WorkbookReader uses it, which this project never calls (ADR-053).
   'unzipper@<0.12.5': 0.12.5
+  # ADR-055 (2026-12-23). GHSA-p4f5-76q4-ffq7 (critical), via vitest; development and tests only.
+  'vite@>=8.3.0 <8.3.7': 8.3.7
+  # GHSA-f763-mv98-7rv9 (high), pinned at 3.24.4 by prisma 7.10.1; this project uses PostgreSQL only.
+  'mysql2@<3.24.7': 3.25.0
+  # GHSA-wp8c-jm64-5g84 (high), via jsdom (^8.0.1); tests only.
+  'parse5@>=7.0.0 <8.1.1': 8.1.1
+  # GHSA-mc5p-3gj7-h877 (high), pinned at 1.52.0 by @nestjs/graphql 14.1.0.
+  'es-toolkit@>=1.26.0 <1.53.1': 1.53.1
 
 # pnpm's minimum-release-age gate: these exact versions are the ones compatible with NestJS 12
 # (DECISIONS.md §1); they were reviewed and pinned at Phase 4.

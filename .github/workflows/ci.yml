@@ -13,6 +13,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # gitleaks scans a pull request's commit range, which needs the parent commits
       - uses: ./.github/actions/setup
       - run: pnpm format:check
       - run: pnpm lint
