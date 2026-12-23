@@ -1,6 +1,7 @@
 name: Deploy after CI
-# DEPLOYMENT.md §6, ADR-044: after CI passes on a push to main, trigger the Render API deploy, then copy the
-# same commit to the fork that Vercel builds. The fork is a mirror: anything committed only there is replaced.
+# DEPLOYMENT.md §6, ADR-044, ADR-054: after CI passes on a push to main, apply migrations to every shop's
+# database, trigger the Render API deploy, then copy the same commit to the fork that Vercel builds. The fork
+# is a mirror: anything committed only there is replaced. A failed migration stops here: nothing deploys.
 
 on:
   workflow_run:
@@ -11,14 +12,42 @@ on:
 permissions:
   contents: read
 
+# A newer push waits for the running deploy instead of cancelling it: a cancelled job could stop a
+# migration halfway and leave it marked as failed. Only the newest waiting run is kept.
 concurrency:
   group: render-production
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
-  render:
+  migrate:
     # A pull request from another repository's main branch also reports head_branch 'main', so the event and
     # the head repository are checked as well; otherwise its CI run could deploy its code.
+    if: >-
+      github.repository == 'Ifham-Ansari/Stationary-Cloud-POS' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the tested commit
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup
+
+      # One shop after another; the first failure stops the job and names the shop. A shop whose secret is
+      # not set is skipped with a warning (e.g. before shop2 exists). Direct (non-pooled) URLs only.
+      - name: Migrate every shop database
+        env:
+          SHOP1_DIRECT_DATABASE_URL: ${{ secrets.SHOP1_DIRECT_DATABASE_URL }}
+          SHOP2_DIRECT_DATABASE_URL: ${{ secrets.SHOP2_DIRECT_DATABASE_URL }}
+        run: pnpm --filter @pos/database migrate:deploy:all
+
+  render:
+    needs: migrate
     if: >-
       github.repository == 'Ifham-Ansari/Stationary-Cloud-POS' &&
       github.event.workflow_run.conclusion == 'success' &&

@@ -7,6 +7,11 @@ export interface DatabaseClientOptions {
   connectionString: string;
   /** Maximum pooled connections held by this process. */
   maxConnections?: number;
+  /**
+   * How long an unused pooled connection stays open. Kept short so an idle process holds no
+   * connection and Neon can suspend the compute after its 5 idle minutes (ADR-054).
+   */
+  idleTimeoutMs?: number;
 }
 
 /**
@@ -17,6 +22,7 @@ export function createDatabaseClient(options: DatabaseClientOptions): PrismaClie
   const adapter = new PrismaPg({
     connectionString: options.connectionString,
     max: options.maxConnections ?? 10,
+    idleTimeoutMillis: options.idleTimeoutMs ?? 10_000,
   });
   return new PrismaClient({ adapter });
 }

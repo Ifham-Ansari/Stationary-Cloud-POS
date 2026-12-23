@@ -1,9 +1,9 @@
 import { afterAll, beforeAll } from 'vitest';
 
-import { PRISMA_CLIENT, type AppPrismaClient } from '../../src/infrastructure/prisma/prisma.module';
-
 import { createUser, loginCookie } from './auth';
 import { startHarness, type Harness } from './harness';
+
+import type { AppPrismaClient } from '../../src/infrastructure/prisma/prisma.module';
 
 /** A running API with a signed-in admin and cashier (their cookies) and direct database access. */
 export interface RoleHarness {
@@ -25,7 +25,7 @@ export function useRoles(
   beforeAll(async () => {
     const h = await startHarness(options.env === undefined ? {} : { env: options.env() });
     roles.h = h;
-    roles.prisma = h.app.get<AppPrismaClient>(PRISMA_CLIENT);
+    roles.prisma = h.prisma();
     roles.admin = await loginCookie(
       h.url,
       await createUser(h, { username: 'owner', role: 'ADMIN' }),

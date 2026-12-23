@@ -47,7 +47,8 @@ the staging checks before creating production.
 
 1. Create the owner's admin account from the Render service shell or a one-off production job (the password
    is asked for, never typed on the command line):
-   `pnpm --filter @pos/api cli:create-admin --username <name> --full-name "<Full Name>"`
+   `pnpm --filter @pos/api cli:create-admin shop1 <name> --full-name "<Full Name>"` (the password is temporary:
+   it must be replaced at first sign-in; a second shop: `docs/runbooks/add-shop.md`)
    (from a machine with the repository built, `pnpm build`).
 2. Sign in at `https://pos.<domain>`, then in Settings: shop name, address, phone, receipt footer, GST rate,
    and the Groq API key (AI Assistant).

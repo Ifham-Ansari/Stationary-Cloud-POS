@@ -1,7 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { PRISMA_CLIENT, type AppPrismaClient } from '../src/infrastructure/prisma/prisma.module';
-
 import { createUser, loginCookie } from './support/auth';
 import { completion, csv, download, importEvents, upload } from './support/catalog-io';
 import { startHarness, type Harness } from './support/harness';
@@ -26,7 +24,7 @@ describe('imports and exports while Redis is down (RED-08, ADR-020, ADR-049)', (
   });
 
   it('stages the job as QUEUED, then applies every row exactly once when Redis is back', async () => {
-    const prisma = h.app.get<AppPrismaClient>(PRISMA_CLIENT);
+    const prisma = h.prisma();
     await h.cutRedis();
     const file = csv([
       ['Name', 'Sale price'],

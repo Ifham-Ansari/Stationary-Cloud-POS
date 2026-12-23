@@ -12,11 +12,14 @@ import { MeDocument } from '../graphql/auth.documents';
 import { ViewerContext } from '../hooks/useViewer';
 import { LOGIN_PATH } from '../routes';
 
+import { ForcePasswordChange } from './ForcePasswordChange';
+
 import type { ReactNode } from 'react';
 
 /**
  * Renders its children only for a signed-in user (one `me` query per page load, then cache).
- * No session → /login. A network failure shows a retry instead of logging the user out.
+ * No session → /login. A network failure shows a retry instead of logging the user out. A
+ * temporary password shows only the change-password screen (ADR-054).
  */
 export function ViewerGate({ children }: { children: ReactNode }) {
   const router = useRouter();
@@ -29,6 +32,9 @@ export function ViewerGate({ children }: { children: ReactNode }) {
     }
   }, [unauthenticated, router]);
 
+  if (data?.me.mustChangePassword === true) {
+    return <ForcePasswordChange onChanged={() => void refetch()} />;
+  }
   if (data?.me !== undefined) {
     return <ViewerContext.Provider value={data.me}>{children}</ViewerContext.Provider>;
   }

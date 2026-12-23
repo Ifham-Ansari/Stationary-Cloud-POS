@@ -38,7 +38,7 @@ export async function userIdOf(baseUrl: string, cookie: string): Promise<string>
 
 /** Listens on the user's channel (subscribe BEFORE uploading, so no event is missed). */
 export function importEvents(userId: string): Promise<ChannelListener> {
-  return listenTo([channelFor(userAudience(userId))]);
+  return listenTo([channelFor('shop1', userAudience(userId))]);
 }
 
 interface Progress {

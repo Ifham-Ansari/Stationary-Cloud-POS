@@ -19,7 +19,7 @@
 | Evolution | Additive changes only. Removal: `@deprecated(reason)` for at least one production release, then removal in a later release (web deploys after API; DEPLOYMENT.md §6) |
 | Limits | Depth ≤ 10, complexity ≤ 1,000 (a connection costs `1 + first × item cost`; object fields cost 1, scalar and enum fields 0, so a page of 50 full rows costs ≈ 100), request body ≤ 1 MB, no query batching, introspection disabled in production |
 | CSRF | Apollo CSRF prevention on: requests must send `Content-Type: application/json` (forces a CORS preflight) |
-| Credentials | Session cookie `__Host-pos_sid` sent with `credentials: 'include'` (ADR-011) |
+| Credentials | Session cookie `__Host-pos_sid` (`<shop>.<token>`, ADR-054) sent with `credentials: 'include'` (ADR-011); `shop_hint` (1 year) only orders the sign-in lookup |
 | Caching | `Cache-Control: no-store` on all GraphQL responses; client caching is Apollo's normalized cache |
 | Persisted queries | Not in v1 (considered; see NETWORK_OPTIMIZATION.md §5) |
 
@@ -118,6 +118,7 @@ Errors follow the GraphQL spec. `extensions.code` is one of the codes below (sou
 |---|---|---|
 | `UNAUTHENTICATED` | Missing, expired or revoked session | Clear cache, go to `/login` |
 | `FORBIDDEN` | Permission missing | Toast; hide action |
+| `PASSWORD_CHANGE_REQUIRED` | The account has a temporary password; only `me`, `logout` and `changePassword` run (ADR-054) | Show the change-password screen |
 | `BAD_USER_INPUT` | Zod or argument validation failed; `extensions.fieldErrors: { path: message }` | Map to form fields |
 | `NOT_FOUND` | Entity missing or archived where active is required | Toast + navigate back |
 | `CONFLICT` | Stale `version`, or unique violation (barcode, username, category name) | Reload entity, show diff/message |
@@ -189,7 +190,7 @@ record of a permitted type. IDs are validated as UUIDs, so malformed ids never r
 | Query | Permission | Returns / notes |
 |---|---|---|
 | `serverInfo` | public | `{ version, businessDate }`: the terminal header date comes from the server's business date |
-| `me` | authenticated | `Viewer { id username fullName role permissions }` |
+| `me` | authenticated (also with a temporary password) | `Viewer { id username fullName role permissions mustChangePassword }` |
 | `staffUsers(filter: { search, status }, first, after)` | staff:manage | `StaffUserConnection`, sort `NAME_ASC` |
 | `shopSettings` | settings:read | `ShopSettings` (profile, `version`, `updatedAt`). `aiKeyConfigured` and `aiKeyLast4` are field-level `settings:write` (SEC-03) |
 | `categories(filter: { search }, first, after)` | catalog:read | `CategoryConnection` (`productCount` per node, one grouped query) |
@@ -221,7 +222,7 @@ record of a permitted type. IDs are validated as UUIDs, so malformed ids never r
 | Mutation | Permission | Notes |
 |---|---|---|
 | `login(input: { username, password })` | public, rate-limited | Sets cookie; returns `Viewer` |
-| `signUp(input: { fullName, username, password, role, signupSecret })` | public, rate-limited; shared key required | Creates the selected role and returns `Boolean!`; does not sign in |
+| `signUp(input: { fullName, username, password, role, signupSecret })` | public, rate-limited; shared key required | Creates the selected role and returns `Boolean!`; does not sign in. `FORBIDDEN` while two or more shops are configured (ADR-054) |
 | `logout` | authenticated | Revokes the current session; clears cookie; returns `Boolean!` |
 | `changePassword(input: { currentPassword, newPassword })` | authenticated | Revokes the user's other sessions; returns `Boolean!`; a wrong current password is `BAD_USER_INPUT` with `fieldErrors.currentPassword` |
 | `createStaffUser(input: { username, fullName, role, password })` | staff:manage | Returns `StaffUser`; a taken username is `CONFLICT` with `fieldErrors.username`. All staff mutations return `StaffUser { id username fullName role status version createdAt }` |
@@ -305,8 +306,8 @@ interface ShopEvent {
 }
 ```
 
-The server subscribes the socket to Redis channels by role: cashiers get `pos:v1:ev:staff` and
-`pos:v1:ev:user:{id}`; admins also get `pos:v1:ev:admin`. Audience filtering therefore happens **before**
+The server subscribes the socket to Redis channels of the session's shop by role: cashiers get
+`pos:v1:<shop>:ev:staff` and `pos:v1:<shop>:ev:user:{id}`; admins also get `pos:v1:<shop>:ev:admin` (ADR-054). Audience filtering therefore happens **before**
 delivery. A `withFilter` predicate re-checks the audience as a second line of defence.
 
 ### 7.2 Event catalog
@@ -410,7 +411,7 @@ send `X-POS-CSRF: 1` (forces a preflight).
 | `GET /v1/exports/customer-statement?customerId=&format=csv\|pdf&month=YYYY-MM\|lifetime=true` | customers:read | A khata statement (F-45, D-32): the balance brought forward, the entries oldest first and the closing balance, read in keyset batches of 500 as of the moment the download starts. Without `month` or `lifetime`, the current month. Audited as `customer.statementExported` (period and format only); the file is named `customer-statement-<month\|lifetime>`, never after the customer |
 | `GET /v1/exports/vendor-statement?vendorId=&format=csv\|pdf&month=\|lifetime=true` | vendors:read | The same for a vendor (`vendor.statementExported`) |
 | `GET /health/live` | public | `200` if the process runs; touches **neither** DB nor Redis |
-| `GET /health/ready` | public | `200` if Postgres answers `SELECT 1`; reports Redis as `degraded` but stays `200` (SYSTEM_DESIGN.md §6.5) |
+| `GET /health/ready` | public | `200` if shop1's Postgres answers `SELECT 1` (no other shop is probed, ADR-054; a frequent platform check here keeps that database awake, so point it at `/health/live`); reports Redis as `degraded` but stays `200` (SYSTEM_DESIGN.md §6.5) |
 | `GET /metrics` | `Authorization: Bearer $METRICS_TOKEN` | Prometheus text format |
 
 Exports are explicit, user-triggered, rate-limited file downloads (statements share the `export` bucket). They

@@ -116,4 +116,29 @@ describe('export then import keeps categories (F-11, D-29)', () => {
     await importFile(new Uint8Array(exported.bytes));
     expect(await categoryOf('TRIP-1')).toBe('Round trip');
   });
+
+  it('brings Stock (pieces) in for a product the shop lacks, and leaves existing stock alone', async () => {
+    await catalog.createProduct(t.h.url, t.admin, { barcode: 'STOCK-1', initialStockPieces: 9 });
+    const exported = await download(t.h.url, t.admin, '/v1/exports/products?format=csv');
+    const lines = exported.bytes.toString('utf8').split(/\r?\n/);
+    const row = lines.find((line) => line.startsWith('STOCK-1,')) ?? '';
+    // The same row under a new barcode stands for a shop that does not have the product yet.
+    await importFile([lines[0], row, row.replace('STOCK-1,', 'STOCK-2,')].join('\n'));
+
+    const stock = await t.prisma.product.findMany({
+      where: { barcode: { in: ['STOCK-1', 'STOCK-2'] }, archivedAt: null },
+      select: { barcode: true, stockPieces: true },
+      orderBy: { barcode: 'asc' },
+    });
+    expect(stock).toEqual([
+      { barcode: 'STOCK-1', stockPieces: 9 },
+      { barcode: 'STOCK-2', stockPieces: 9 },
+    ]);
+    const opening = await t.prisma.stockMovement.findFirst({
+      where: { product: { barcode: 'STOCK-2' }, type: 'OPENING' },
+      select: { quantityPieces: true, importJobId: true },
+    });
+    expect(opening?.quantityPieces).toBe(9);
+    expect(opening?.importJobId).toBeTypeOf('string');
+  });
 });

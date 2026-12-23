@@ -9,6 +9,8 @@ export interface Viewer {
   username: string;
   fullName: string;
   role: UserRole;
+  /** A temporary password: the app shows only the change-password screen (ADR-054). */
+  mustChangePassword: boolean;
 }
 
 export const ViewerContext = createContext<Viewer | null>(null);

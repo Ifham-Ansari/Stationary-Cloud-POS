@@ -9,17 +9,17 @@ import { listenTo, type ChannelListener } from './support/channel-listener';
 import { startHarness, type Harness } from './support/harness';
 
 let h: Harness;
-let uow: UnitOfWork;
+let realUow: UnitOfWork;
 let outbox: OutboxService;
 let db: TransactionalClient;
 let staff: ChannelListener;
 
 beforeAll(async () => {
   h = await startHarness();
-  uow = h.app.get(UnitOfWork);
+  realUow = h.app.get(UnitOfWork);
   outbox = h.app.get(OutboxService);
   db = h.app.get(TransactionalClient);
-  staff = await listenTo([channelFor('staff')]);
+  staff = await listenTo([channelFor('shop1', 'staff')]);
 });
 
 afterAll(async () => {
@@ -27,19 +27,27 @@ afterAll(async () => {
   await h.stop();
 });
 
+/** Service calls outside a request run in shop1, as a request's would (ADR-054). */
+const uow = {
+  run: <T>(work: () => Promise<T>): Promise<T> => h.inShop(() => realUow.run(work)),
+};
+
 const outboxCount = async (): Promise<number> => {
-  const rows = await db.client.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM outbox_events`;
+  const rows = await h.inShop(
+    () => db.client.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM outbox_events`,
+  );
   return Number(rows[0]?.n ?? 0n);
 };
 
-const settingsChanged = (marker: string) => outbox.add('settings.changed', 'staff', { marker });
+const settingsChanged = (marker: string) =>
+  h.inShop(() => outbox.add('settings.changed', 'staff', { marker }));
 
 describe('UnitOfWork', () => {
   it('commits, then publishes the outbox event (outbox round trip)', async () => {
     await uow.run(() => settingsChanged('commit'));
     const message = JSON.parse(await staff.next()) as { type: string; payload: { marker: string } };
     expect(message).toMatchObject({ type: 'settings.changed', payload: { marker: 'commit' } });
-    const [row] = await db.client.$queryRaw<{ published: boolean }[]>`
+    const [row] = await h.prisma().$queryRaw<{ published: boolean }[]>`
       SELECT published_at IS NOT NULL AS published FROM outbox_events ORDER BY seq DESC LIMIT 1`;
     expect(row?.published).toBe(true);
   });
@@ -73,7 +81,7 @@ describe('UnitOfWork', () => {
   });
 
   it('recovers from a real PostgreSQL deadlock (40P01) by retrying', async () => {
-    const seqs = await db.client.$queryRaw<{ seq: bigint }[]>`
+    const seqs = await h.prisma().$queryRaw<{ seq: bigint }[]>`
       SELECT seq FROM outbox_events ORDER BY seq LIMIT 2`;
     const [a, b] = seqs.map((row) => row.seq);
     if (a === undefined || b === undefined) {

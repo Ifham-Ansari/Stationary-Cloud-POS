@@ -14,7 +14,8 @@ import type { ResetStaffPasswordInput } from '@pos/validation';
 
 /**
  * `resetStaffPassword` (F-31): an admin sets a new password; every session of that user is revoked
- * so the old password stops working everywhere. Rate-limited with the `password` bucket.
+ * so the old password stops working everywhere. The new password is temporary: the user must replace
+ * it at the next sign-in (ADR-054). Rate-limited with the `password` bucket.
  */
 @Injectable()
 export class ResetStaffPasswordService {
@@ -36,6 +37,7 @@ export class ResetStaffPasswordService {
       const user = await this.staff.update(input.id, {
         passwordHash,
         passwordChangedAt: this.clock.now(),
+        mustChangePassword: true,
       });
       await this.revocation.revoke({ userId: input.id }, 'ADMIN_RESET');
       await this.audit.record('staff.passwordReset', viewer.userId, {

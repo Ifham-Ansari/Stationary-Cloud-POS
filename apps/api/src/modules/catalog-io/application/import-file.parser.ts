@@ -15,12 +15,16 @@ export interface ParsedRow {
 const ZIP_MAGIC = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
 const REQUIRED = ['name', 'salePrice'] as const;
 type ImportField = (typeof IMPORT_COLUMNS)[number]['field'];
-const LEGACY_HEADERS: Partial<Record<ImportField, readonly string[]>> = {
+/**
+ * Other names a column may carry (lower case): the old app's headers, and this app's own product
+ * export, whose "Stock (pieces)" becomes a new product's opening stock so an export imports again.
+ */
+const OTHER_HEADERS: Partial<Record<ImportField, readonly string[]>> = {
   nameUrdu: ['name_urdu'],
   categoryName: ['category_name'],
   salePrice: ['price'],
   costPrice: ['cost'],
-  openingStock: ['stock'],
+  openingStock: ['stock', 'stock (pieces)'],
   baseUnitLabel: ['base_unit_name'],
   piecesPerBox: ['pieces_per_box'],
   boxPrice: ['box_price'],
@@ -84,7 +88,7 @@ export async function parseImportFile(fileName: string, bytes: Buffer): Promise<
   const table = kindOf(fileName, bytes) === 'xlsx' ? await xlsxRows(bytes) : csvRows(bytes);
   const header = (table[0] ?? []).map((cell) => cell.trim().toLowerCase());
   const columns = IMPORT_COLUMNS.map((column) => {
-    const names = [column.header.toLowerCase(), ...(LEGACY_HEADERS[column.field] ?? [])];
+    const names = [column.header.toLowerCase(), ...(OTHER_HEADERS[column.field] ?? [])];
     const indices = header.flatMap((name, index) => (names.includes(name) ? [index] : []));
     if (indices.length > 1) throw refuse(`More than one column maps to ${column.header}.`);
     return { field: column.field, index: indices[0] ?? -1 };

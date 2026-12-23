@@ -1,8 +1,9 @@
-import { Controller, Get, Inject, Res } from '@nestjs/common';
+import { Controller, Get, Res } from '@nestjs/common';
 
 import { Public } from '../../common/auth/access-policy';
 import { sleep } from '../../common/time/sleep';
-import { PRISMA_CLIENT, type AppPrismaClient } from '../../infrastructure/prisma/prisma.module';
+import { ShopDatabases } from '../../infrastructure/prisma/shop-databases';
+import { DEFAULT_SHOP } from '../../infrastructure/prisma/shops';
 import { RedisStatus } from '../../infrastructure/redis/redis-status';
 
 import type { Response } from 'express';
@@ -13,12 +14,16 @@ const DATABASE_TIMEOUT_MS = 2_000;
  * Health endpoints (API.md §9). `live` touches neither the database nor Redis, so uptime monitors
  * cost no Neon transfer. `ready` needs PostgreSQL; Redis is reported as degraded but never fails
  * readiness (SYSTEM_DESIGN.md §6.5).
+ *
+ * `ready` probes shop1's database only, exactly as before multi-shop, and never another shop's
+ * (ADR-054). A platform health check calling it every few seconds keeps shop1's Neon compute from
+ * ever suspending; point such checks at `live` to let it sleep.
  */
 @Controller('health')
 @Public()
 export class HealthController {
   constructor(
-    @Inject(PRISMA_CLIENT) private readonly prisma: AppPrismaClient,
+    private readonly databases: ShopDatabases,
     private readonly redis: RedisStatus,
   ) {}
 
@@ -40,7 +45,7 @@ export class HealthController {
   }
 
   private async databaseUp(): Promise<boolean> {
-    const probe = this.prisma.$queryRaw`SELECT 1`.then(
+    const probe = this.databases.client(DEFAULT_SHOP).$queryRaw`SELECT 1`.then(
       () => true,
       () => false,
     );

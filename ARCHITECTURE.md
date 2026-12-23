@@ -82,6 +82,10 @@ flowchart TB
 - The BullMQ worker runs inside the API process (ADR-020). It can move to a separate Railway service
   without code changes (same image, `WORKER_ONLY=true`).
 - Staging is a separate Railway environment, a Neon branch and a Vercel preview domain (DEPLOYMENT.md §3).
+- **Several shops (ADR-054):** one API, one web app and one Redis serve every shop; each shop has its own Neon
+  project. The session names the shop, and every query of a request goes to that shop's database
+  (`infrastructure/prisma/shop-context.ts`, `shop-routed-client.ts`). A shop's connection pool opens on its
+  first request, never at startup.
 
 ---
 

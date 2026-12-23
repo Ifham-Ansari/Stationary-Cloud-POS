@@ -1438,6 +1438,11 @@ type VendorLedgerEntryConnection {
 type Viewer {
   fullName: String!
   id: ID!
+
+  """
+  A temporary password: the user must set a new one before anything else (ADR-054).
+  """
+  mustChangePassword: Boolean!
   permissions: [String!]!
   role: UserRole!
   username: String!

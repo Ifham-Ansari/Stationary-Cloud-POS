@@ -7,6 +7,8 @@ import { SignUpService } from './sign-up.service';
 import type { CreateStaffUserService } from './create-staff-user.service';
 import type { RequestContext } from '../../../common/http/request-context';
 import type { AppConfig } from '../../../config/app-config';
+import type { ShopContext } from '../../../infrastructure/prisma/shop-context';
+import type { ShopDatabases } from '../../../infrastructure/prisma/shop-databases';
 import type { RateLimiterService } from '../../../infrastructure/rate-limit/rate-limiter.service';
 
 const secret = randomBytes(32).toString('hex');
@@ -18,16 +20,19 @@ const input = {
   signupSecret: secret,
 };
 
-function setup(configured: string | null = secret) {
+function setup(configured: string | null = secret, shops: readonly string[] = ['shop1']) {
   const consume = vi.fn().mockResolvedValue(undefined);
   const execute = vi.fn().mockResolvedValue(undefined);
+  const run = vi.fn((_shop: string, work: () => Promise<unknown>) => work());
   const service = new SignUpService(
     { SIGNUP_SECRET: configured ?? undefined } as AppConfig,
     { consume } as unknown as RateLimiterService,
     { client: () => ({ ip: '127.0.0.1' }) } as unknown as RequestContext,
     { execute } as unknown as CreateStaffUserService,
+    { run } as unknown as ShopContext,
+    { shops } as unknown as ShopDatabases,
   );
-  return { service, consume, execute };
+  return { service, consume, execute, run };
 }
 
 describe('SignUpService', () => {
@@ -42,6 +47,18 @@ describe('SignUpService', () => {
       { username: 'sample1', fullName: 'Example', password: input.password, role: 'ADMIN' },
       null,
     );
+  });
+
+  it('creates the account in shop1 while it is the only shop (ADR-054)', async () => {
+    const { service, run } = setup();
+    await service.execute(input);
+    expect(run).toHaveBeenCalledWith('shop1', expect.any(Function));
+  });
+
+  it('is turned off when several shops are configured, whatever the secret (ADR-054)', async () => {
+    const { service, execute } = setup(secret, ['shop1', 'shop2']);
+    await expect(service.execute(input)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(execute).not.toHaveBeenCalled();
   });
 
   it('rejects wrong or disabled secrets before validating or creating', async () => {

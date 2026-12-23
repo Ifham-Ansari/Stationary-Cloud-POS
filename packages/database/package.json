@@ -30,6 +30,7 @@
     "lint": "eslint .",
     "migrate:dev": "tsx scripts/guard-local.ts && prisma migrate dev",
     "migrate:deploy": "prisma migrate deploy",
+    "migrate:deploy:all": "tsx scripts/migrate-all.ts",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test": "vitest run",
     "seed:dev": "tsx scripts/guard-local.ts && tsx seed/seed-dev.ts"

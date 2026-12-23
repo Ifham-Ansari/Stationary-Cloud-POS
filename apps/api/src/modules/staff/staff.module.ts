@@ -11,6 +11,7 @@ import { SetStaffStatusService } from './application/set-staff-status.service';
 import { SignUpService } from './application/sign-up.service';
 import { StaffQueriesService } from './application/staff-queries.service';
 import { UpdateStaffUserService } from './application/update-staff-user.service';
+import { UsernameAvailability } from './application/username-availability.service';
 import { SignUpResolver } from './graphql/sign-up.resolver';
 import { StaffResolver } from './graphql/staff.resolver';
 import { StaffRepository } from './persistence/staff.repository';
@@ -29,6 +30,7 @@ import { StaffRepository } from './persistence/staff.repository';
     ResetStaffPasswordService,
     DeleteStaffUserService,
     BootstrapAdminService,
+    UsernameAvailability,
     StaffRepository,
   ],
   exports: [BootstrapAdminService],

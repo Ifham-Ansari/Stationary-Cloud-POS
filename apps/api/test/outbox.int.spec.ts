@@ -9,6 +9,7 @@ import { OutboxService } from '../src/infrastructure/realtime/outbox.service';
 import { RedisPubSub } from '../src/infrastructure/realtime/redis-pubsub';
 import { UnitOfWork } from '../src/infrastructure/unit-of-work/unit-of-work';
 
+import { createUser, loginCookie, whoAmI } from './support/auth';
 import { listenTo, type ChannelListener } from './support/channel-listener';
 import { startHarness, type Harness } from './support/harness';
 import { createFileDatabase, within } from './support/services';
@@ -20,7 +21,7 @@ let staff: ChannelListener;
 
 beforeAll(async () => {
   db = await createFileDatabase();
-  staff = await listenTo([channelFor('staff')]);
+  staff = await listenTo([channelFor('shop1', 'staff')]);
 });
 
 afterAll(async () => {
@@ -29,9 +30,11 @@ afterAll(async () => {
 });
 
 const addEvent = (h: Harness, marker: string): Promise<void> =>
-  h.app
-    .get(UnitOfWork)
-    .run(() => h.app.get(OutboxService).add('settings.changed', 'staff', { marker }));
+  h.inShop(() =>
+    h.app
+      .get(UnitOfWork)
+      .run(() => h.app.get(OutboxService).add('settings.changed', 'staff', { marker })),
+  );
 
 const unpublished = async (): Promise<number> => {
   const rows = await querySql<{ n: string }>(
@@ -48,9 +51,9 @@ describe('outbox with Redis outages (RED-01/RED-02 infrastructure, RT-04)', () =
   it('commits while Redis is down, then drains on reconnect', async () => {
     const h = await startHarness({ db });
     try {
-      // Let the startup drain finish first: if it were still running when the event is added, it
-      // could claim the row, fail to publish and count a second failure.
-      await h.app.get(OutboxPublisher).drain();
+      // Let a drain finish first: if one were still running when the event is added, it could claim
+      // the row, fail to publish and count a second failure.
+      await h.app.get(OutboxPublisher).drain('shop1');
       await h.cutRedis();
       await addEvent(h, 'while-down'); // the business write never fails because of Redis
       expect(await unpublished()).toBe(1);
@@ -58,14 +61,14 @@ describe('outbox with Redis outages (RED-01/RED-02 infrastructure, RT-04)', () =
 
       h.redisProxy.restore();
       expect(await staff.next(15_000)).toContain('while-down');
-      await h.app.get(OutboxPublisher).drain(); // joins the in-flight drain until it has committed
+      await h.app.get(OutboxPublisher).drain('shop1'); // joins the in-flight drain until it has committed
       expect(await unpublished()).toBe(0);
     } finally {
       await h.stop();
     }
   });
 
-  it('drains rows left unpublished by a crashed instance when the next one starts', async () => {
+  it("drains rows left unpublished by a crashed instance with the shop's first request", async () => {
     await querySql(
       db.url,
       `INSERT INTO outbox_events (type, audience, schema_version, payload)
@@ -74,8 +77,12 @@ describe('outbox with Redis outages (RED-01/RED-02 infrastructure, RT-04)', () =
     expect(await unpublished()).toBe(1);
     const h = await startHarness({ db });
     try {
+      expect(await unpublished()).toBe(1); // startup never queries a shop database (ADR-054)
+      expect(await whoAmI(h.url, '')).toBe('UNAUTHENTICATED'); // no session selects no shop
+      expect(await unpublished()).toBe(1);
+      await loginCookie(h.url, await createUser(h, { username: 'crash01' }));
       expect(await staff.next(15_000)).toContain('from-crash');
-      await h.app.get(OutboxPublisher).drain();
+      await h.app.get(OutboxPublisher).drain('shop1');
       expect(await unpublished()).toBe(0);
     } finally {
       await h.stop();
@@ -92,7 +99,7 @@ describe('two API instances sharing Redis (RT-03 infrastructure)', () => {
       const received = new Promise<string>((resolve) => (resolveMessage = resolve));
       const unsubscribe = await b.app
         .get(RedisPubSub)
-        .subscribe([channelFor('staff')], resolveMessage);
+        .subscribe([channelFor('shop1', 'staff')], resolveMessage);
       const started = Date.now();
       await addEvent(a, 'cross-instance');
       expect(await within(received, 1_000, 'cross-instance event')).toContain('cross-instance');

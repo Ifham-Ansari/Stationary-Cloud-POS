@@ -147,7 +147,7 @@ describe('changes that sign the person out (SYSTEM_DESIGN.md §2.3)', () => {
     ).resolves.toBeTruthy();
   });
 
-  it('a password reset revokes sessions; only the new password works', async () => {
+  it('a password reset revokes sessions; only the new password works, and only to replace itself', async () => {
     const { node, cookie } = await newCashier('till6');
     const reset = await asUser(h.url, adminCookie, RESET_PASSWORD, {
       input: { id: node.id, newPassword: 'fresh-pass-77' },
@@ -157,8 +157,9 @@ describe('changes that sign the person out (SYSTEM_DESIGN.md §2.3)', () => {
     await expect(
       loginCookie(h.url, { username: 'till6', password: 'till6-pass-1' }),
     ).rejects.toThrow();
-    await expect(
-      loginCookie(h.url, { username: 'till6', password: 'fresh-pass-77' }),
-    ).resolves.toBeTruthy();
+    const temporary = await loginCookie(h.url, { username: 'till6', password: 'fresh-pass-77' });
+    expect(await whoAmI(h.url, temporary)).toBe('till6'); // me is allowed, to show the form
+    const list = await asUser(h.url, temporary, '{ shopSettings { shopName } }');
+    expect(errorCode(list)).toBe('PASSWORD_CHANGE_REQUIRED'); // ADR-054
   });
 });

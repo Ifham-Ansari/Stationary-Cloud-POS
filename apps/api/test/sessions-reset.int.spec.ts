@@ -39,9 +39,13 @@ describe('signing everyone out after a leaked secret (DEPLOYMENT.md §10)', () =
     socket.subscribe('1', SHOP_EVENTS);
     expect(await openSockets()).toBe('1'); // pos_ws_connections (DEPLOYMENT.md §8)
 
-    const revoked = await h.app
-      .get(UnitOfWork)
-      .run(() => h.app.get(SessionRevocationService).revoke({ everyone: true }, 'SECURITY_RESET'));
+    const revoked = await h.inShop(() =>
+      h.app
+        .get(UnitOfWork)
+        .run(() =>
+          h.app.get(SessionRevocationService).revoke({ everyone: true }, 'SECURITY_RESET'),
+        ),
+    );
 
     expect(revoked).toBeGreaterThanOrEqual(2);
     expect(await whoAmI(h.url, admin)).toBe('UNAUTHENTICATED');

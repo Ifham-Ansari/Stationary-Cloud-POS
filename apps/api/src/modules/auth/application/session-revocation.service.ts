@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 
 import { CacheKeys } from '../../../infrastructure/cache/cache-keys';
 import { CacheService } from '../../../infrastructure/cache/cache.service';
+import { ShopContext } from '../../../infrastructure/prisma/shop-context';
 import { userAudience } from '../../../infrastructure/realtime/channels';
 import { OutboxService } from '../../../infrastructure/realtime/outbox.service';
 import { AfterCommit } from '../../../infrastructure/unit-of-work/after-commit';
@@ -11,8 +12,8 @@ import {
   type RevokeTarget,
 } from '../persistence/sessions.repository';
 
+import { REVOKED_MARKER, SESSION_CACHE_TTL_SECONDS } from './session-cache';
 import { tokenHashHex } from './session-token';
-import { REVOKED_MARKER, SESSION_CACHE_TTL_SECONDS } from './session.service';
 
 /** Session ids per `session.revoked` event, keeping each payload under 1 KB. */
 const IDS_PER_EVENT = 20;
@@ -29,14 +30,16 @@ export class SessionRevocationService {
     private readonly outbox: OutboxService,
     private readonly afterCommit: AfterCommit,
     private readonly cache: CacheService,
+    private readonly shops: ShopContext,
   ) {}
 
   async revoke(target: RevokeTarget, reason: RevokeReason): Promise<number> {
+    const shop = this.shops.require();
     const revoked = await this.sessions.revoke(target, reason);
     const byUser = new Map<string, string[]>();
     for (const session of revoked) {
       byUser.set(session.userId, [...(byUser.get(session.userId) ?? []), session.id]);
-      const key = CacheKeys.session(tokenHashHex(session.tokenHash));
+      const key = CacheKeys.session(shop, tokenHashHex(session.tokenHash));
       this.afterCommit.collect('session-tombstones', key, (keys: string[]) => this.tombstone(keys));
     }
     for (const [userId, sessionIds] of byUser) {

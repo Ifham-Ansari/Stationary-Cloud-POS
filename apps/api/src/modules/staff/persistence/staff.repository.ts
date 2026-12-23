@@ -12,6 +12,8 @@ export interface NewStaffUser {
   role: UserRole;
   passwordHash: string;
   createdById: string | null;
+  /** A temporary password the user must replace at first sign-in (ADR-054). */
+  mustChangePassword?: boolean;
 }
 
 export const STAFF_SELECT = {
@@ -77,6 +79,12 @@ export class StaffRepository {
 
   count(filter: StaffFilter): Promise<number> {
     return this.db.client.user.count({ where: filterWhere(filter) });
+  }
+
+  /** Usernames are citext, so this match ignores case like the unique index does. */
+  async usernameExists(username: string): Promise<boolean> {
+    const row = await this.db.client.user.findUnique({ where: { username }, select: { id: true } });
+    return row !== null;
   }
 
   countActiveAdmins(): Promise<number> {

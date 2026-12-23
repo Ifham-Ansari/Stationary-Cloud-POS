@@ -4,8 +4,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { normalizeNameKey } from '@pos/domain';
 
-import { PRISMA_CLIENT, type AppPrismaClient } from '../src/infrastructure/prisma/prisma.module';
-
 import { createUser, loginCookie } from './support/auth';
 import * as catalog from './support/catalog';
 import { errorCode } from './support/graphql-client';
@@ -32,7 +30,7 @@ beforeAll(async () => {
   cashier = await loginCookie(h.url, await createUser(h, { username: 'till', role: 'CASHIER' }));
   categoryId = (await catalog.createCategory(h.url, admin, 'Pens')).id;
   // 120 products with only three distinct prices, so the id tiebreaker carries the keyset (PAG-03).
-  const prisma = h.app.get<AppPrismaClient>(PRISMA_CLIENT);
+  const prisma = h.prisma();
   await prisma.product.createMany({
     data: Array.from({ length: 120 }, (_, index) => {
       const name = `Bulk ${String(index % 7)} item`;

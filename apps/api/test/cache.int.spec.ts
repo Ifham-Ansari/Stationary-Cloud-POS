@@ -11,7 +11,8 @@ import { testRedisUrl } from './support/services';
 const RELAXED_TIMEOUT_MS = 2_000;
 
 let h: Harness;
-let cache: CacheService;
+/** The cache as a shop1 request sees it (ADR-054). */
+let cache: Pick<CacheService, 'getOrLoad' | 'invalidate'>;
 
 const setCommandTimeout = (ms: number): void => {
   h.redis('cache').options.commandTimeout = ms;
@@ -19,7 +20,12 @@ const setCommandTimeout = (ms: number): void => {
 
 beforeAll(async () => {
   h = await startHarness();
-  cache = h.app.get(CacheService);
+  const service = h.app.get(CacheService);
+  cache = {
+    getOrLoad: (family, variant, ttl, loader) =>
+      h.inShop(() => service.getOrLoad(family, variant, ttl, loader)),
+    invalidate: (families) => h.inShop(() => service.invalidate(families)),
+  };
   setCommandTimeout(RELAXED_TIMEOUT_MS);
 });
 
